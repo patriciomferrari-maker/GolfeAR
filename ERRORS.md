@@ -130,6 +130,22 @@ Este documento registra los errores encontrados a lo largo del desarrollo de la 
 
 ---
 
+### 3.5 Discrepancia de Par Relativo (+19 vs +21) y Desalineación en Comparación de 9 Hoyos
+* **Síntomas:**
+  1. La tarjeta en el listado de historial marcaba `+19`, pero al abrir el detalle ("Ver Detalle") la tabla de hoyos marcaba `+21`.
+  2. Al presionar "Ver vs Compañero" en una salida de 9 hoyos de vuelta, la pantalla mostraba al usuario vacío en la ida (con todos `-`) y al compañero vacío en la vuelta.
+* **Causas Raíz:**
+  1. **Discrepancia en el par jugado (`playedPar`):** En San Isidro Labrador (CASI, par 71), los 9 hoyos de vuelta (10 al 18) suman par 35 (`4+3+5+4+4+3+4+4+4`), mientras que los de ida (1 al 9) suman par 36 (`4+4+3+5+4+4+3+5+4`). El valor estático `round.playedPar` se había guardado con 37 (`56 - 37 = +19`), mientras que el modal calculaba la suma dinámica de `holesPar` de los hoyos jugados (`56 - 35 = +21`).
+  2. **Arreglo de 9 elementos asignado a hoyos 1-9 en comparación:** La cadena de notas multijugador guardaba los 9 hoyos jugados como `[H:7,7,7,6,5,6,7,7,4]`. Al parsear, el arreglo de 9 elementos se colocaba en los índices `0` al `8` (Ida). Al contrastar contra los golpes del usuario (que estaban en los índices `9` al `17`, Vuelta), la tabla comparativa intentaba renderizar ambas mitades, dejando al usuario con 0 en la ida y al compañero con `undefined` en la vuelta. Además, en la fila del usuario se omitían las multas para el golpe neto por hoyo.
+* **Solución aplicada:**
+  - En `renderHistoryTable()` y `setSelectedRoundForCard()`, computar `playedPar` SIEMPRE sumando dinámicamente los valores de `round.course.holesPar` correspondientes a los hoyos efectivamente jugados (`strokes[i] > 0`).
+  - Corregir en `ensureCostaRoundsInjected()` el par de la vuelta de CASI a 35 (`56 - 35 = +21`) y el de la ida a 36 (`57 - 36 = +21`).
+  - En `getCompanionsFromRound()` y `renderCardComparisonTable()`, detectar si el arreglo de golpes del compañero tiene 9 elementos y el usuario jugó la vuelta (`strokes.slice(0,9)` en 0 y `strokes.slice(9,18)` con datos): desplazar automáticamente los 9 golpes del compañero a los índices `9` a `17` anteponiendo 9 ceros.
+  - Asegurar que `finishLiveRound()` y `reconcileFinishedLobbiesWithRounds()` serialicen `[H:...]` con 18 posiciones canónicas.
+  - En `renderCardComparisonTable()`, sumar las penalidades a los golpes del usuario (`rawStroke + pen`) para reflejar los golpes netos correctos en cada hoyo y en el total acumulado.
+
+---
+
 ## 4. Errores de UI Móvil y Responsive
 
 ### 4.1 Desborde Vertical y Scroll no Deseado en la Pantalla "Jugar"

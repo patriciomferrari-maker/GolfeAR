@@ -333,7 +333,7 @@ async function reconcileFinishedLobbiesWithRounds() {
           const pPar = holesList.reduce((sum, hIdx) => sum + (pStrokesArr[hIdx] > 0 && lobbyCourse ? lobbyCourse.holesPar[hIdx] : 0), 0);
           const pDiff = pStrokes - pPar;
           const pDiffText = pDiff === 0 ? 'E' : (pDiff > 0 ? ('+' + pDiff) : pDiff);
-          const hScores = holesList.map(hIdx => (pStrokesArr[hIdx] > 0) ? (pStrokesArr[hIdx] + (pPens[hIdx] || 0)) : 0).join(',');
+          const hScores = Array.from({length: 18}, (_, i) => (pStrokesArr[i] > 0 ? (pStrokesArr[i] + (pPens[i] || 0)) : 0)).join(',');
           const displayName = normalizeFriendName(p.name);
           return displayName + ' (' + pStrokes + ' golpes, ' + pDiffText + ') [H:' + hScores + ']';
         });
@@ -601,7 +601,7 @@ function ensureCostaRoundsInjected() {
       }
     }
 
-    // 4. Round 14/11/2026 CASI Vuelta 10-18 (Ignacio 56 golpes)
+    // 4. Round 14/11/2026 CASI Vuelta 10-18 (Ignacio 56 golpes, Par 35, +21)
     let existing14VueltaBoya = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(9, 18).some(s => s > 0) && !r.strokes.slice(0, 9).some(s => s > 0));
     if (!existing14VueltaBoya) {
       const boya14Vuelta = {
@@ -612,9 +612,9 @@ function ensureCostaRoundsInjected() {
         putts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 2, 2, 1, 2, 4, 3, 2],
         penalties: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
         totalStrokes: 56,
-        playedPar: 37,
+        playedPar: 35,
         scoreDifferential: 37.4,
-        notes: 'Ronda en tiempo real | Compañeros: Patricio Ferrari (56 golpes, +19) [H:0,0,0,0,0,0,0,0,0,5,4,6,8,10,6,6,6,5]',
+        notes: 'Ronda en tiempo real | Compañeros: Patricio Ferrari (56 golpes, +21) [H:0,0,0,0,0,0,0,0,0,5,4,6,8,10,6,6,6,5]',
         course: casiCourse
       };
       rounds.unshift(boya14Vuelta);
@@ -633,9 +633,18 @@ function ensureCostaRoundsInjected() {
           notes: boya14Vuelta.notes
         }).then(() => console.log('Saved 14/11 CASI Vuelta round for Boya!'));
       }
+    } else {
+      existing14VueltaBoya.notes = 'Ronda en tiempo real | Compañeros: Patricio Ferrari (56 golpes, +21) [H:0,0,0,0,0,0,0,0,0,5,4,6,8,10,6,6,6,5]';
+      existing14VueltaBoya.playedPar = 35;
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').update({
+          played_par: 35,
+          notes: existing14VueltaBoya.notes
+        }).eq('id', existing14VueltaBoya.id).then(() => {});
+      }
     }
 
-    // 5. Round 14/11/2026 CASI Ida 1-9 (Ignacio 57 golpes)
+    // 5. Round 14/11/2026 CASI Ida 1-9 (Ignacio 57 golpes, Par 36, +21)
     let existing14IdaBoya = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(0, 9).some(s => s > 0) && !r.strokes.slice(9, 18).some(s => s > 0));
     if (!existing14IdaBoya) {
       const boya14Ida = {
@@ -646,9 +655,9 @@ function ensureCostaRoundsInjected() {
         putts: [4, 3, 2, 2, 2, 3, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         penalties: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         totalStrokes: 57,
-        playedPar: 34,
+        playedPar: 36,
         scoreDifferential: 39.2,
-        notes: 'Ronda en tiempo real | Compañeros: Patricio Ferrari (57 golpes, +23) [H:6,6,7,8,5,5,6,6,8,0,0,0,0,0,0,0,0,0]',
+        notes: 'Ronda en tiempo real | Compañeros: Patricio Ferrari (57 golpes, +21) [H:6,6,7,8,5,5,6,6,8,0,0,0,0,0,0,0,0,0]',
         course: casiCourse
       };
       rounds.unshift(boya14Ida);
@@ -666,6 +675,15 @@ function ensureCostaRoundsInjected() {
           score_differential: boya14Ida.scoreDifferential,
           notes: boya14Ida.notes
         }).then(() => console.log('Saved 14/11 CASI Ida round for Boya!'));
+      }
+    } else {
+      existing14IdaBoya.notes = 'Ronda en tiempo real | Compañeros: Patricio Ferrari (57 golpes, +21) [H:6,6,7,8,5,5,6,6,8,0,0,0,0,0,0,0,0,0]';
+      existing14IdaBoya.playedPar = 36;
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').update({
+          played_par: 36,
+          notes: existing14IdaBoya.notes
+        }).eq('id', existing14IdaBoya.id).then(() => {});
       }
     }
   } else {
@@ -824,7 +842,7 @@ function ensureCostaRoundsInjected() {
       return true;
     });
 
-    // 4a. Vuelta (Hoyos 10-18, Patricio 56 golpes)
+    // 4a. Vuelta (Hoyos 10-18, Patricio 56 golpes, Par 35, +21)
     let existing14VueltaPato = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(9, 18).some(s => s > 0) && !r.strokes.slice(0, 9).some(s => s > 0));
     if (!existing14VueltaPato) {
       const pato14Vuelta = {
@@ -835,9 +853,9 @@ function ensureCostaRoundsInjected() {
         putts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 2, 0, 2, 2],
         penalties: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 1, 0, 0],
         totalStrokes: 56,
-        playedPar: 37,
+        playedPar: 35,
         scoreDifferential: 37.4,
-        notes: 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (56 golpes, +19) [H:0,0,0,0,0,0,0,0,0,7,7,7,6,5,6,7,7,4]',
+        notes: 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (56 golpes, +21) [H:0,0,0,0,0,0,0,0,0,7,7,7,6,5,6,7,7,4]',
         course: casiCourse
       };
       rounds.unshift(pato14Vuelta);
@@ -858,12 +876,12 @@ function ensureCostaRoundsInjected() {
         }).then(() => console.log('Saved 14/11 CASI Vuelta round for Patricio!'));
       }
     } else {
-      existing14VueltaPato.notes = 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (56 golpes, +19) [H:0,0,0,0,0,0,0,0,0,7,7,7,6,5,6,7,7,4]';
+      existing14VueltaPato.notes = 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (56 golpes, +21) [H:0,0,0,0,0,0,0,0,0,7,7,7,6,5,6,7,7,4]';
       existing14VueltaPato.strokes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 4, 6, 6, 9, 6, 5, 6, 5];
       existing14VueltaPato.putts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 2, 0, 2, 2];
       existing14VueltaPato.penalties = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 1, 0, 0];
       existing14VueltaPato.totalStrokes = 56;
-      existing14VueltaPato.playedPar = 37;
+      existing14VueltaPato.playedPar = 35;
       existing14VueltaPato.scoreDifferential = 37.4;
       if (supabaseConnected && supabaseClient && userSession && userSession.user) {
         supabaseClient.from('golf_rounds').update({
@@ -871,7 +889,7 @@ function ensureCostaRoundsInjected() {
           putts: existing14VueltaPato.putts,
           penalties: existing14VueltaPato.penalties,
           total_strokes: 56,
-          played_par: 37,
+          played_par: 35,
           score_differential: 37.4,
           notes: existing14VueltaPato.notes
         }).eq('id', existing14VueltaPato.id).then(() => {
@@ -880,7 +898,7 @@ function ensureCostaRoundsInjected() {
       }
     }
 
-    // 4b. Ida (Hoyos 1-9, Patricio 57 golpes)
+    // 4b. Ida (Hoyos 1-9, Patricio 57 golpes, Par 36, +21)
     let existing14IdaPato = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(0, 9).some(s => s > 0) && !r.strokes.slice(9, 18).some(s => s > 0));
     if (!existing14IdaPato) {
       const pato14Ida = {
@@ -891,9 +909,9 @@ function ensureCostaRoundsInjected() {
         putts: [2, 2, 0, 1, 2, 3, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         penalties: [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         totalStrokes: 57,
-        playedPar: 34,
+        playedPar: 36,
         scoreDifferential: 39.2,
-        notes: 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (57 golpes, +23) [H:8,8,3,6,6,5,6,9,6,0,0,0,0,0,0,0,0,0]',
+        notes: 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (57 golpes, +21) [H:8,8,3,6,6,5,6,9,6,0,0,0,0,0,0,0,0,0]',
         course: casiCourse
       };
       rounds.unshift(pato14Ida);
@@ -914,12 +932,12 @@ function ensureCostaRoundsInjected() {
         }).then(() => console.log('Saved 14/11 CASI Ida round for Patricio!'));
       }
     } else {
-      existing14IdaPato.notes = 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (57 golpes, +23) [H:8,8,3,6,6,5,6,9,6,0,0,0,0,0,0,0,0,0]';
+      existing14IdaPato.notes = 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (57 golpes, +21) [H:8,8,3,6,6,5,6,9,6,0,0,0,0,0,0,0,0,0]';
       existing14IdaPato.strokes = [5, 5, 6, 8, 5, 5, 6, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0];
       existing14IdaPato.putts = [2, 2, 0, 1, 2, 3, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
       existing14IdaPato.penalties = [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
       existing14IdaPato.totalStrokes = 57;
-      existing14IdaPato.playedPar = 34;
+      existing14IdaPato.playedPar = 36;
       existing14IdaPato.scoreDifferential = 39.2;
       if (supabaseConnected && supabaseClient && userSession && userSession.user) {
         supabaseClient.from('golf_rounds').update({
@@ -927,7 +945,7 @@ function ensureCostaRoundsInjected() {
           putts: existing14IdaPato.putts,
           penalties: existing14IdaPato.penalties,
           total_strokes: 57,
-          played_par: 34,
+          played_par: 36,
           score_differential: 39.2,
           notes: existing14IdaPato.notes
         }).eq('id', existing14IdaPato.id).then(() => {
@@ -2210,7 +2228,21 @@ function getCompanionsFromRound(round) {
   while ((m = pattern.exec(text)) !== null) {
     const name = m[1].trim();
     const summary = m[2].trim();
-    const holeScores = m[3] ? m[3].split(',').map(s => parseInt(s, 10) || 0) : [];
+    let holeScores = m[3] ? m[3].split(',').map(s => parseInt(s, 10) || 0) : [];
+    
+    // Ensure holeScores maps correctly to the 18 holes of the course:
+    // If holeScores has 9 elements and the user played on the back nine (holes 9-17), shift to back nine
+    if (holeScores.length === 9 && round && round.strokes) {
+      const isBackNine = round.strokes.slice(0, 9).every(s => s === 0) && round.strokes.slice(9, 18).some(s => s > 0);
+      if (isBackNine) {
+        holeScores = Array(9).fill(0).concat(holeScores);
+      } else {
+        holeScores = holeScores.concat(Array(9).fill(0));
+      }
+    } else if (holeScores.length > 0 && holeScores.length < 18) {
+      while (holeScores.length < 18) holeScores.push(0);
+    }
+
     companions.push({
       name: name,
       summary: summary,
@@ -2341,7 +2373,13 @@ function renderHistoryTable() {
     if (doubles > 0) pillsHtml += '<span class="score-pill pill-double" title="' + doubles + ' Dobles o peor">' + doubles + '</span>';
     pillsHtml += '</div>';
 
-    const playedPar = round.playedPar || (round.course ? round.course.par : 72);
+    let playedPar = 0;
+    if (round.course && round.course.holesPar && round.strokes) {
+      round.strokes.forEach((s, idx) => {
+        if (s > 0) playedPar += (round.course.holesPar[idx] || 4);
+      });
+    }
+    if (!playedPar) playedPar = round.playedPar || (round.course ? round.course.par : 72);
     const diff = round.totalStrokes - playedPar;
     let relativeScore = diff === 0 ? 'E' : (diff > 0 ? ('+' + diff) : diff);
     let relativeColor = 'text-amber';
@@ -2870,7 +2908,13 @@ window.viewScorecard = viewScorecard;
 
 function setSelectedRoundForCard(round) {
   const playedHolesCount = round.strokes ? round.strokes.filter(s => s > 0).length : 0;
-  const playedPar = round.playedPar || (round.course ? round.course.par : 72);
+  let playedPar = 0;
+  if (round.course && round.course.holesPar && round.strokes) {
+    round.strokes.forEach((s, idx) => {
+      if (s > 0) playedPar += (round.course.holesPar[idx] || 4);
+    });
+  }
+  if (!playedPar) playedPar = round.playedPar || (round.course ? round.course.par : 72);
 
   document.getElementById('view-card-title').textContent = '📊 Tarjeta: ' + (round.course ? round.course.name.split(' - ')[0] : 'Partida') + (playedHolesCount < 18 ? ' (' + playedHolesCount + ' Hoyos)' : '');
 
@@ -3507,7 +3551,20 @@ function renderCardComparisonTable(round, companion) {
   if (!container || !round || !companion) return;
 
   const userStrokes = round.strokes || [];
-  const compStrokes = companion.scores || [];
+  let compStrokes = [...(companion.scores || [])];
+  
+  // Align companion strokes to 18-element array matching user's holes
+  const isBackNine = userStrokes.slice(0, 9).every(s => s === 0) && userStrokes.slice(9, 18).some(s => s > 0);
+  if (compStrokes.length === 9) {
+    if (isBackNine) {
+      compStrokes = Array(9).fill(0).concat(compStrokes);
+    } else {
+      compStrokes = compStrokes.concat(Array(9).fill(0));
+    }
+  } else if (compStrokes.length < 18) {
+    while (compStrokes.length < 18) compStrokes.push(0);
+  }
+
   const coursePars = (round.course && round.course.holesPar) ? round.course.holesPar : Array(18).fill(4);
 
   const playedIndices = [];
@@ -3564,11 +3621,13 @@ function renderCardComparisonTable(round, companion) {
     }
     html += '</tr>';
 
-    // 2. User Row
+    // 2. User Row (including penalties for net hole strokes)
     html += '<tr><td class="row-label text-emerald font-bold">Tú</td>';
     let subUser = 0;
     indices.forEach(i => {
-      const s = userStrokes[i] || 0;
+      const rawStroke = userStrokes[i] || 0;
+      const pen = (round.penalties && round.penalties[i]) ? round.penalties[i] : 0;
+      const s = rawStroke > 0 ? (rawStroke + pen) : 0;
       subUser += s;
       const p = coursePars[i] || 4;
       const diff = s - p;
@@ -3584,7 +3643,11 @@ function renderCardComparisonTable(round, companion) {
     html += `<td class="bg-gray font-extrabold text-emerald">${subUser}</td>`;
     if (isBackSection) {
       let totalAllUser = 0;
-      playedIndices.forEach(i => totalAllUser += (userStrokes[i] || 0));
+      playedIndices.forEach(i => {
+        const rawStroke = userStrokes[i] || 0;
+        const pen = (round.penalties && round.penalties[i]) ? round.penalties[i] : 0;
+        totalAllUser += (rawStroke > 0 ? (rawStroke + pen) : 0);
+      });
       html += `<td class="bg-gray-dark font-extrabold text-emerald">${totalAllUser}</td>`;
     }
     html += '</tr>';
@@ -3620,7 +3683,9 @@ function renderCardComparisonTable(round, companion) {
     let subCompWon = 0;
     let subTied = 0;
     indices.forEach(i => {
-      const s = userStrokes[i] || 0;
+      const rawS = userStrokes[i] || 0;
+      const pen = (round.penalties && round.penalties[i]) ? round.penalties[i] : 0;
+      const s = rawS > 0 ? (rawS + pen) : 0;
       const cs = compStrokes[i] || 0;
       if (s > 0 && cs > 0) {
         if (s < cs) {
@@ -3641,7 +3706,9 @@ function renderCardComparisonTable(round, companion) {
     if (isBackSection) {
       let allWon = 0, allLost = 0, allTied = 0;
       playedIndices.forEach(i => {
-        const s = userStrokes[i] || 0;
+        const rawS = userStrokes[i] || 0;
+        const pen = (round.penalties && round.penalties[i]) ? round.penalties[i] : 0;
+        const s = rawS > 0 ? (rawS + pen) : 0;
         const cs = compStrokes[i] || 0;
         if (s > 0 && cs > 0) {
           if (s < cs) allWon++;
@@ -3660,7 +3727,9 @@ function renderCardComparisonTable(round, companion) {
       let cumC = 0;
       for (let k = 0; k <= i; k++) {
         if (playedIndices.includes(k)) {
-          const s = userStrokes[k] || 0;
+          const rawS = userStrokes[k] || 0;
+          const pen = (round.penalties && round.penalties[k]) ? round.penalties[k] : 0;
+          const s = rawS > 0 ? (rawS + pen) : 0;
           const cs = compStrokes[k] || 0;
           if (s > 0 && cs > 0) {
             cumU += s;
@@ -3668,7 +3737,9 @@ function renderCardComparisonTable(round, companion) {
           }
         }
       }
-      const s = userStrokes[i] || 0;
+      const rawS = userStrokes[i] || 0;
+      const pen = (round.penalties && round.penalties[i]) ? round.penalties[i] : 0;
+      const s = rawS > 0 ? (rawS + pen) : 0;
       const cs = compStrokes[i] || 0;
       if (s > 0 && cs > 0) {
         const diff = cumU - cumC;
@@ -3700,7 +3771,9 @@ function renderCardComparisonTable(round, companion) {
       let totalAllUser = 0;
       let totalAllComp = 0;
       playedIndices.forEach(i => {
-        totalAllUser += (userStrokes[i] || 0);
+        const rawS = userStrokes[i] || 0;
+        const pen = (round.penalties && round.penalties[i]) ? round.penalties[i] : 0;
+        totalAllUser += (rawS > 0 ? (rawS + pen) : 0);
         totalAllComp += (compStrokes[i] || 0);
       });
       const grandDiff = totalAllUser - totalAllComp;
@@ -4356,7 +4429,7 @@ async function finishLiveRound() {
           const pPar = liveHolesList.reduce((sum, hIdx) => sum + (pStrokesArr[hIdx] > 0 ? liveCourse.holesPar[hIdx] : 0), 0);
           const pDiff = pStrokes - pPar;
           const pDiffText = pDiff === 0 ? 'E' : (pDiff > 0 ? ('+' + pDiff) : pDiff);
-          const hStr = liveHolesList.map(hIdx => (pStrokesArr[hIdx] > 0) ? (pStrokesArr[hIdx] + (pPens[hIdx] || 0)) : 0).join(',');
+          const hStr = Array.from({length: 18}, (_, i) => (pStrokesArr[i] > 0 ? (pStrokesArr[i] + (pPens[i] || 0)) : 0)).join(',');
           const displayName = normalizeFriendName(p.name);
           return displayName + ' (' + pStrokes + ' golpes, ' + pDiffText + ')' + (hStr ? ' [H:' + hStr + ']' : '');
         });
@@ -6064,7 +6137,7 @@ function isSameFriend(nameA, nameB) {
   return normalizeFriendName(nameA).toLowerCase() === normalizeFriendName(nameB).toLowerCase();
 }
 
-function extractCompanionsFromNotes(notes) {
+function extractCompanionsFromNotes(notes, round) {
   if (!notes) return [];
   const compaMatch = notes.match(/Compa(?:ñ|\uFFFD|n)?eros:\s*([^|]+)/i);
   if (!compaMatch) return [];
@@ -6078,7 +6151,18 @@ function extractCompanionsFromNotes(notes) {
     const strokes = parseInt(match[2], 10);
     const diffText = match[3] || 'E';
     const holeStrokesStr = match[4];
-    const holeStrokes = holeStrokesStr ? holeStrokesStr.split(',').map(s => parseInt(s, 10) || 0) : null;
+    let holeStrokes = holeStrokesStr ? holeStrokesStr.split(',').map(s => parseInt(s, 10) || 0) : null;
+    
+    if (holeStrokes && holeStrokes.length === 9 && round && round.strokes) {
+      const isBackNine = round.strokes.slice(0, 9).every(s => s === 0) && round.strokes.slice(9, 18).some(s => s > 0);
+      if (isBackNine) {
+        holeStrokes = Array(9).fill(0).concat(holeStrokes);
+      } else {
+        holeStrokes = holeStrokes.concat(Array(9).fill(0));
+      }
+    } else if (holeStrokes && holeStrokes.length > 0 && holeStrokes.length < 18) {
+      while (holeStrokes.length < 18) holeStrokes.push(0);
+    }
     
     // Ignore invalid names like standalone numbers or brackets
     if (rawName && !/^[+-\d\s)]+$/.test(rawName) && rawName.length > 1) {
@@ -6094,7 +6178,7 @@ function extractCompanionsFromNotes(notes) {
 }
 
 function parseCompanionFromRound(round, friendName) {
-  const companions = extractCompanionsFromNotes(round.notes);
+  const companions = extractCompanionsFromNotes(round.notes, round);
   return companions.find(c => isSameFriend(c.name, friendName)) || null;
 }
 
