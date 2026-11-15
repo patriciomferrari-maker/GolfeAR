@@ -266,13 +266,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Load data from LocalStorage or seed defaults
 
+function isSameHoleRange(strokesA, strokesB) {
+  if (!strokesA || !strokesB) return true;
+  const aHoles0_8 = strokesA.slice(0, 9).some(s => s > 0);
+  const aHoles9_17 = strokesA.slice(9, 18).some(s => s > 0);
+  const bHoles0_8 = strokesB.slice(0, 9).some(s => s > 0);
+  const bHoles9_17 = strokesB.slice(9, 18).some(s => s > 0);
+  
+  if (aHoles0_8 && aHoles9_17) return (bHoles0_8 && bHoles9_17);
+  if (aHoles0_8 && !aHoles9_17) return (bHoles0_8 && !bHoles9_17);
+  if (!aHoles0_8 && aHoles9_17) return (!bHoles0_8 && bHoles9_17);
+  return true;
+}
+
 async function reconcileFinishedLobbiesWithRounds() {
   if (!supabaseConnected || !supabaseClient || !userSession || !userSession.user) return;
   try {
     const { data: finishedLobbies, error } = await supabaseClient
       .from('golf_live_lobbies')
       .select('*')
-      .eq('status', 'finished')
+      .in('status', ['finished', 'active'])
       .order('created_at', { ascending: false })
       .limit(30);
 
@@ -284,6 +297,8 @@ async function reconcileFinishedLobbiesWithRounds() {
       if (!lobby.players || lobby.players.length < 2) return;
       const myPlayer = lobby.players.find(p => p.user_id === userSession.user.id);
       if (!myPlayer) return;
+      // Process if either user finished or lobby status is marked finished
+      if (!myPlayer.finished && lobby.status !== 'finished') return;
 
       const lobbyDateUTC = lobby.created_at ? lobby.created_at.split('T')[0] : null;
       const lobbyDateLocal = lobby.created_at ? new Date(lobby.created_at).toLocaleDateString('en-CA') : null;
@@ -327,10 +342,12 @@ async function reconcileFinishedLobbiesWithRounds() {
 
       const newCompanionNotePart = 'Compañeros: ' + companionScores.join(', ');
 
-      // Find matching round in user's rounds
+      // Find matching round in user's rounds: match by ID or by course, date AND hole range (ida vs vuelta)
       let matchingRound = rounds.find(r => 
-        r.courseId === lobby.course_id && 
-        (r.date === lobbyDateUTC || r.date === lobbyDateLocal || Math.abs(new Date(r.date) - new Date(lobbyDateUTC)) <= 86400000)
+        r.id === 'round_lobby_' + lobby.id ||
+        (r.courseId === lobby.course_id && 
+         (r.date === lobbyDateUTC || r.date === lobbyDateLocal || Math.abs(new Date(r.date) - new Date(lobbyDateUTC)) <= 86400000) &&
+         isSameHoleRange(r.strokes, myStrokes))
       );
 
       if (!matchingRound) {
@@ -381,9 +398,11 @@ async function reconcileFinishedLobbiesWithRounds() {
       } else {
         let needSave = false;
 
-        // If matching round had fewer holes recorded or missing strokes
+        // If matching round had fewer holes recorded, missing strokes, or strokes differed from authoritative lobby
         const roundPlayedCount = matchingRound.strokes ? matchingRound.strokes.filter(s => s > 0).length : 0;
-        if (roundPlayedCount < playedHolesCount || matchingRound.totalStrokes !== myTotalStrokes) {
+        const strokesDiffer = !matchingRound.strokes || matchingRound.strokes.some((s, idx) => s !== myStrokes[idx]);
+
+        if (roundPlayedCount < playedHolesCount || strokesDiffer || matchingRound.totalStrokes !== myTotalStrokes) {
           matchingRound.strokes = [...myStrokes];
           if (myPlayer.putts && myPlayer.putts.some(p => p > 0)) {
             matchingRound.putts = [...myPlayer.putts];
@@ -399,7 +418,8 @@ async function reconcileFinishedLobbiesWithRounds() {
         }
 
         let currentNotes = matchingRound.notes || '';
-        if (!currentNotes.includes(companionScores[0])) {
+        const hasSelfAsCompanion = /Compa(?:ñ|\uFFFD|n)?eros:\s*[^|]*Patricio\s+Ferrari/i.test(currentNotes);
+        if (hasSelfAsCompanion || !currentNotes.includes(companionScores[0])) {
           if (/Compa(?:ñ|\uFFFD|n)?eros:\s*[^|]+/i.test(currentNotes)) {
             currentNotes = currentNotes.replace(/Compa(?:ñ|\uFFFD|n)?eros:\s*[^|]+/, newCompanionNotePart);
           } else {
@@ -580,6 +600,74 @@ function ensureCostaRoundsInjected() {
         });
       }
     }
+
+    // 4. Round 14/11/2026 CASI Vuelta 10-18 (Ignacio 56 golpes)
+    let existing14VueltaBoya = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(9, 18).some(s => s > 0) && !r.strokes.slice(0, 9).some(s => s > 0));
+    if (!existing14VueltaBoya) {
+      const boya14Vuelta = {
+        id: 'round_silabrador_boya_20261114_vuelta',
+        courseId: 'c-silabrador',
+        date: '2026-11-14',
+        strokes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 7, 6, 6, 5, 6, 7, 7, 4],
+        putts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 2, 2, 1, 2, 4, 3, 2],
+        penalties: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+        totalStrokes: 56,
+        playedPar: 37,
+        scoreDifferential: 37.4,
+        notes: 'Ronda en tiempo real | Compañeros: Patricio Ferrari (56 golpes, +19) [H:0,0,0,0,0,0,0,0,0,5,4,6,8,10,6,6,6,5]',
+        course: casiCourse
+      };
+      rounds.unshift(boya14Vuelta);
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').upsert({
+          id: boya14Vuelta.id,
+          user_id: userSession.user.id,
+          course_id: boya14Vuelta.courseId,
+          date: boya14Vuelta.date,
+          strokes: boya14Vuelta.strokes,
+          putts: boya14Vuelta.putts,
+          penalties: boya14Vuelta.penalties,
+          total_strokes: boya14Vuelta.totalStrokes,
+          played_par: boya14Vuelta.playedPar,
+          score_differential: boya14Vuelta.scoreDifferential,
+          notes: boya14Vuelta.notes
+        }).then(() => console.log('Saved 14/11 CASI Vuelta round for Boya!'));
+      }
+    }
+
+    // 5. Round 14/11/2026 CASI Ida 1-9 (Ignacio 57 golpes)
+    let existing14IdaBoya = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(0, 9).some(s => s > 0) && !r.strokes.slice(9, 18).some(s => s > 0));
+    if (!existing14IdaBoya) {
+      const boya14Ida = {
+        id: 'round_silabrador_boya_20261114_ida',
+        courseId: 'c-silabrador',
+        date: '2026-11-14',
+        strokes: [7, 7, 3, 6, 6, 5, 6, 9, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        putts: [4, 3, 2, 2, 2, 3, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        penalties: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        totalStrokes: 57,
+        playedPar: 34,
+        scoreDifferential: 39.2,
+        notes: 'Ronda en tiempo real | Compañeros: Patricio Ferrari (57 golpes, +23) [H:6,6,7,8,5,5,6,6,8,0,0,0,0,0,0,0,0,0]',
+        course: casiCourse
+      };
+      rounds.unshift(boya14Ida);
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').upsert({
+          id: boya14Ida.id,
+          user_id: userSession.user.id,
+          course_id: boya14Ida.courseId,
+          date: boya14Ida.date,
+          strokes: boya14Ida.strokes,
+          putts: boya14Ida.putts,
+          penalties: boya14Ida.penalties,
+          total_strokes: boya14Ida.totalStrokes,
+          played_par: boya14Ida.playedPar,
+          score_differential: boya14Ida.scoreDifferential,
+          notes: boya14Ida.notes
+        }).then(() => console.log('Saved 14/11 CASI Ida round for Boya!'));
+      }
+    }
   } else {
     // ----------------------------------------------------
     // INJECTION FOR PATRICIO'S ACCOUNT
@@ -716,6 +804,134 @@ function ensureCostaRoundsInjected() {
           notes: existing08Pato.notes
         }).eq('id', existing08Pato.id).then(() => {
           console.log('Synchronized 08/11 CASI round for Patricio in cloud!');
+        });
+      }
+    }
+
+    // 4. Round 14/11/2026 CASI Vuelta 10-18 & Ida 1-9 (Patricio 56 y 57 golpes)
+    // First, purge any corrupted / inverted 14/11 rounds where notes mention Patricio Ferrari as companion
+    rounds = rounds.filter(r => {
+      if (r.date === '2026-11-14' && r.courseId === 'c-silabrador') {
+        const notes = r.notes || '';
+        if (/Compa(?:ñ|\uFFFD|n)?eros:\s*[^|]*Patricio\s+Ferrari/i.test(notes)) {
+          console.log('Purging corrupted inverted round for 14/11:', r.id);
+          if (supabaseConnected && supabaseClient && userSession && userSession.user && r.id) {
+            supabaseClient.from('golf_rounds').delete().eq('id', r.id).then(() => {});
+          }
+          return false;
+        }
+      }
+      return true;
+    });
+
+    // 4a. Vuelta (Hoyos 10-18, Patricio 56 golpes)
+    let existing14VueltaPato = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(9, 18).some(s => s > 0) && !r.strokes.slice(0, 9).some(s => s > 0));
+    if (!existing14VueltaPato) {
+      const pato14Vuelta = {
+        id: 'round_silabrador_20261114_vuelta',
+        courseId: 'c-silabrador',
+        date: '2026-11-14',
+        strokes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 4, 6, 6, 9, 6, 5, 6, 5],
+        putts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 2, 0, 2, 2],
+        penalties: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 1, 0, 0],
+        totalStrokes: 56,
+        playedPar: 37,
+        scoreDifferential: 37.4,
+        notes: 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (56 golpes, +19) [H:0,0,0,0,0,0,0,0,0,7,7,7,6,5,6,7,7,4]',
+        course: casiCourse
+      };
+      rounds.unshift(pato14Vuelta);
+
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').upsert({
+          id: pato14Vuelta.id,
+          user_id: userSession.user.id,
+          course_id: pato14Vuelta.courseId,
+          date: pato14Vuelta.date,
+          strokes: pato14Vuelta.strokes,
+          putts: pato14Vuelta.putts,
+          penalties: pato14Vuelta.penalties,
+          total_strokes: pato14Vuelta.totalStrokes,
+          played_par: pato14Vuelta.playedPar,
+          score_differential: pato14Vuelta.scoreDifferential,
+          notes: pato14Vuelta.notes
+        }).then(() => console.log('Saved 14/11 CASI Vuelta round for Patricio!'));
+      }
+    } else {
+      existing14VueltaPato.notes = 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (56 golpes, +19) [H:0,0,0,0,0,0,0,0,0,7,7,7,6,5,6,7,7,4]';
+      existing14VueltaPato.strokes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 4, 6, 6, 9, 6, 5, 6, 5];
+      existing14VueltaPato.putts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 2, 0, 2, 2];
+      existing14VueltaPato.penalties = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 1, 0, 0];
+      existing14VueltaPato.totalStrokes = 56;
+      existing14VueltaPato.playedPar = 37;
+      existing14VueltaPato.scoreDifferential = 37.4;
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').update({
+          strokes: existing14VueltaPato.strokes,
+          putts: existing14VueltaPato.putts,
+          penalties: existing14VueltaPato.penalties,
+          total_strokes: 56,
+          played_par: 37,
+          score_differential: 37.4,
+          notes: existing14VueltaPato.notes
+        }).eq('id', existing14VueltaPato.id).then(() => {
+          console.log('Synchronized 14/11 CASI Vuelta round for Patricio in cloud!');
+        });
+      }
+    }
+
+    // 4b. Ida (Hoyos 1-9, Patricio 57 golpes)
+    let existing14IdaPato = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(0, 9).some(s => s > 0) && !r.strokes.slice(9, 18).some(s => s > 0));
+    if (!existing14IdaPato) {
+      const pato14Ida = {
+        id: 'round_silabrador_20261114_ida',
+        courseId: 'c-silabrador',
+        date: '2026-11-14',
+        strokes: [5, 5, 6, 8, 5, 5, 6, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        putts: [2, 2, 0, 1, 2, 3, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        penalties: [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        totalStrokes: 57,
+        playedPar: 34,
+        scoreDifferential: 39.2,
+        notes: 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (57 golpes, +23) [H:8,8,3,6,6,5,6,9,6,0,0,0,0,0,0,0,0,0]',
+        course: casiCourse
+      };
+      rounds.unshift(pato14Ida);
+
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').upsert({
+          id: pato14Ida.id,
+          user_id: userSession.user.id,
+          course_id: pato14Ida.courseId,
+          date: pato14Ida.date,
+          strokes: pato14Ida.strokes,
+          putts: pato14Ida.putts,
+          penalties: pato14Ida.penalties,
+          total_strokes: pato14Ida.totalStrokes,
+          played_par: pato14Ida.playedPar,
+          score_differential: pato14Ida.scoreDifferential,
+          notes: pato14Ida.notes
+        }).then(() => console.log('Saved 14/11 CASI Ida round for Patricio!'));
+      }
+    } else {
+      existing14IdaPato.notes = 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (57 golpes, +23) [H:8,8,3,6,6,5,6,9,6,0,0,0,0,0,0,0,0,0]';
+      existing14IdaPato.strokes = [5, 5, 6, 8, 5, 5, 6, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      existing14IdaPato.putts = [2, 2, 0, 1, 2, 3, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      existing14IdaPato.penalties = [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      existing14IdaPato.totalStrokes = 57;
+      existing14IdaPato.playedPar = 34;
+      existing14IdaPato.scoreDifferential = 39.2;
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').update({
+          strokes: existing14IdaPato.strokes,
+          putts: existing14IdaPato.putts,
+          penalties: existing14IdaPato.penalties,
+          total_strokes: 57,
+          played_par: 34,
+          score_differential: 39.2,
+          notes: existing14IdaPato.notes
+        }).eq('id', existing14IdaPato.id).then(() => {
+          console.log('Synchronized 14/11 CASI Ida round for Patricio in cloud!');
         });
       }
     }
@@ -1376,6 +1592,11 @@ function setupEventListeners() {
   // End / Cancel Live Round
   document.getElementById('btn-cancel-live-round').addEventListener('click', cancelLiveRound);
   document.getElementById('btn-finish-live-round').addEventListener('click', finishLiveRound);
+
+  const btnReturnMyCard = document.getElementById('btn-return-my-card');
+  if (btnReturnMyCard) {
+    btnReturnMyCard.addEventListener('click', returnToMyLiveScorecard);
+  }
 
   
 
@@ -4020,6 +4241,26 @@ function cancelLiveRound() {
 }
 
 async function finishLiveRound() {
+  // If in a multiplayer lobby, ALWAYS ensure we are operating on the current authenticated user's scorecard!
+  if (activeLobbyId && lobbyState && lobbyState.players) {
+    const myIdx = getMyPlayerIndexInLobby();
+    const myPlayer = lobbyState.players[myIdx];
+    if (myPlayer) {
+      if (lobbyActivePlayerIndex === myIdx) {
+        myPlayer.strokes = [...liveStrokes];
+        myPlayer.putts = [...livePutts];
+        myPlayer.penalties = [...livePenalties];
+      } else {
+        // We were viewing a peer's card! Restore our own arrays into liveStrokes / livePutts / livePenalties
+        liveStrokes = [...(myPlayer.strokes || Array(18).fill(0))];
+        livePutts = [...(myPlayer.putts || Array(18).fill(0))];
+        livePenalties = [...(myPlayer.penalties || Array(18).fill(0))];
+        lobbyActivePlayerIndex = myIdx;
+        updateCurrentHoleDisplay();
+      }
+    }
+  }
+
   let playedHolesCount = 0;
   let totalStrokes = 0;
   let playedPar = 0;
@@ -4086,7 +4327,8 @@ async function finishLiveRound() {
     // Lobby completion steps
     let companionNotes = '';
     if (activeLobbyId && lobbyState && lobbyState.players) {
-      let myPlayer = lobbyState.players[lobbyActivePlayerIndex];
+      const myIdx = getMyPlayerIndexInLobby();
+      let myPlayer = lobbyState.players[myIdx];
       if (myPlayer) {
         myPlayer.finished = true;
         myPlayer.strokes = [...liveStrokes];
@@ -4106,14 +4348,17 @@ async function finishLiveRound() {
       }
       
       const companionScores = lobbyState.players
-        .filter((_, idx) => idx !== lobbyActivePlayerIndex)
+        .filter((_, idx) => idx !== myIdx)
         .map(p => {
-          const pStrokes = p.strokes.reduce((sum, s) => sum + s, 0);
-          const pPar = liveHolesList.reduce((sum, hIdx) => sum + (p.strokes[hIdx] > 0 ? liveCourse.holesPar[hIdx] : 0), 0);
+          const pPens = p.penalties || Array(18).fill(0);
+          const pStrokesArr = p.strokes || Array(18).fill(0);
+          const pStrokes = pStrokesArr.reduce((sum, s, idx) => sum + s + (pPens[idx] || 0), 0);
+          const pPar = liveHolesList.reduce((sum, hIdx) => sum + (pStrokesArr[hIdx] > 0 ? liveCourse.holesPar[hIdx] : 0), 0);
           const pDiff = pStrokes - pPar;
           const pDiffText = pDiff === 0 ? 'E' : (pDiff > 0 ? ('+' + pDiff) : pDiff);
-          const hStr = p.strokes ? p.strokes.join(',') : '';
-          return p.name + ' (' + pStrokes + ' golpes, ' + pDiffText + ')' + (hStr ? ' [H:' + hStr + ']' : '');
+          const hStr = liveHolesList.map(hIdx => (pStrokesArr[hIdx] > 0) ? (pStrokesArr[hIdx] + (pPens[hIdx] || 0)) : 0).join(',');
+          const displayName = normalizeFriendName(p.name);
+          return displayName + ' (' + pStrokes + ' golpes, ' + pDiffText + ')' + (hStr ? ' [H:' + hStr + ']' : '');
         });
       
       if (companionScores.length > 0) {
@@ -5221,13 +5466,30 @@ async function updateLobbyDatabase() {
 
 function renderLiveMultiplayerTabs() {
   const container = document.getElementById('live-multiplayer-tabs');
+  const banner = document.getElementById('live-peer-view-banner');
+  const bannerText = document.getElementById('live-peer-view-text');
   if (!container) return;
 
   // Solo check: do not render tabs if 1 or fewer players
   if (!lobbyState || !lobbyState.players || lobbyState.players.length <= 1) {
     container.innerHTML = '';
     container.style.display = 'none';
+    if (banner) banner.style.display = 'none';
     return;
+  }
+
+  const myIdx = getMyPlayerIndexInLobby();
+
+  // Peer view banner visibility & text
+  if (banner && bannerText) {
+    if (lobbyActivePlayerIndex !== myIdx) {
+      const viewingPlayer = lobbyState.players[lobbyActivePlayerIndex];
+      const peerName = viewingPlayer ? normalizeFriendName(viewingPlayer.name) : 'compañero';
+      bannerText.textContent = `Viendo tarjeta de ${peerName} (Solo lectura)`;
+      banner.style.display = 'flex';
+    } else {
+      banner.style.display = 'none';
+    }
   }
 
   container.style.display = 'flex';
@@ -5249,18 +5511,28 @@ function renderLiveMultiplayerTabs() {
     const diff = totalStrokes - totalPar;
     const diffText = totalStrokes === 0 ? 'E' : (diff === 0 ? 'E' : (diff > 0 ? '+' + diff : diff));
     const statusSuffix = player.finished ? ' 🏁' : '';
+    const isMe = (idx === myIdx);
+    const prefix = isMe ? '👤 ' : '👥 ';
+    const labelName = isMe ? `${player.name} (Tú)` : player.name;
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn-xs-template' + (idx === lobbyActivePlayerIndex ? ' active' : '');
-    btn.textContent = player.name + ' (' + diffText + ')' + statusSuffix;
+    btn.textContent = `${prefix}${labelName} (${diffText})${statusSuffix}`;
     btn.addEventListener('click', () => {
+      // If switching away from user's card, save user's latest state to local player entry
+      if (lobbyActivePlayerIndex === myIdx && lobbyState.players[myIdx]) {
+        lobbyState.players[myIdx].strokes = [...liveStrokes];
+        lobbyState.players[myIdx].putts = [...livePutts];
+        lobbyState.players[myIdx].penalties = [...livePenalties];
+      }
+
       lobbyActivePlayerIndex = idx;
       
       // Load selected player scorecards into local active arrays
-      liveStrokes = player.strokes;
-      livePutts = player.putts;
-      livePenalties = player.penalties || Array(18).fill(0);
+      liveStrokes = [...player.strokes];
+      livePutts = [...player.putts];
+      livePenalties = [...(player.penalties || Array(18).fill(0))];
       
       // Render
       renderLiveHole();
@@ -5270,6 +5542,24 @@ function renderLiveMultiplayerTabs() {
     container.appendChild(btn);
   });
 }
+
+function returnToMyLiveScorecard() {
+  if (!lobbyState || !lobbyState.players) return;
+  const myIdx = getMyPlayerIndexInLobby();
+  if (lobbyActivePlayerIndex === myIdx) return;
+
+  const myPlayer = lobbyState.players[myIdx];
+  if (!myPlayer) return;
+
+  lobbyActivePlayerIndex = myIdx;
+  liveStrokes = [...myPlayer.strokes];
+  livePutts = [...myPlayer.putts];
+  livePenalties = [...(myPlayer.penalties || Array(18).fill(0))];
+
+  renderLiveHole();
+  saveLiveRoundState();
+}
+window.returnToMyLiveScorecard = returnToMyLiveScorecard;
 
 function shareLobbyInvite() {
   if (!activeLobbyId) return;

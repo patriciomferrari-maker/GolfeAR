@@ -116,6 +116,20 @@ Este documento registra los errores encontrados a lo largo del desarrollo de la 
 
 ---
 
+### 3.4 Inversión de Tarjetas y Suplantación en Partidas Multijugador en Vivo
+* **Síntoma:** Al terminar una partida multijugador en vivo con un compañero (ej. Patricio Ferrari jugando con Ignacio Gelosi en San Isidro Labrador), el usuario veía su propia tarjeta guardada con los golpes del compañero, y en las notas figuraba él mismo listado como compañero (`Compañeros: Patricio Ferrari`).
+* **Causas Raíz:**
+  1. **Índice erróneo al finalizar:** En `finishLiveRound()`, se utilizaba `lobbyActivePlayerIndex` para determinar qué jugador guardar y a quién marcar como `finished`. Si el usuario había tocado la pestaña del compañero para ver su tarjeta antes de terminar, `lobbyActivePlayerIndex` apuntaba al compañero. Al presionar "Terminar Salida", se guardaban los golpes del compañero en la cuenta del usuario, se marcaba al compañero como finalizado en la nube (dejando al usuario incompleto), y se filtraba al compañero para generar las notas, convirtiendo al usuario en su propio compañero.
+  2. **Emparejamiento ambiguo en conciliación de lobbies:** En `reconcileFinishedLobbiesWithRounds()`, se buscaba la ronda en el historial solo por `courseId` y fecha (`date`). Cuando se jugaban dos salidas el mismo día en la misma cancha (ej. Ida de 9 hoyos y Vuelta de 9 hoyos), ambas coincidían con la misma ronda. Además, solo se actualizaba si `matchingRound.totalStrokes !== myTotalStrokes`; al empatar ambos jugadores con 56 y 57 golpes, nunca corregía los golpes invertidos hoyo a hoyo.
+  3. **Falta de aviso visual en la vista de compañero:** Al cambiar de pestaña no había ninguna indicación visible de que la pantalla estaba en modo "solo lectura" viendo la tarjeta del rival.
+* **Solución aplicada:**
+  - En `finishLiveRound()`, resolver SIEMPRE `const myIdx = getMyPlayerIndexInLobby()`. Si el usuario estaba visualizando la tarjeta de un compañero, reasignar automáticamente los arreglos `liveStrokes`, `livePutts` y `livePenalties` a los del usuario antes de guardar y computar estadísticas.
+  - Al generar `companionNotes`, filtrar explícitamente por `idx !== myIdx` para garantizar que el usuario nunca pueda figurar como su propio compañero.
+  - En `reconcileFinishedLobbiesWithRounds()`, emparejar verificando la modalidad y el rango de hoyos jugados (`isSameHoleRange` para hoyos 1-9 vs 10-18) y verificar `strokesDiffer` para sincronizar golpes aunque los totales coincidan. Purgar notas invertidas (`Compañeros: Patricio Ferrari`).
+  - Añadir banner persistente `#live-peer-view-banner` (`Viendo tarjeta de [Nombre] (Solo lectura)`) con botón directo de 1 clic `Mi Tarjeta` (`returnToMyLiveScorecard()`).
+
+---
+
 ## 4. Errores de UI Móvil y Responsive
 
 ### 4.1 Desborde Vertical y Scroll no Deseado en la Pantalla "Jugar"
