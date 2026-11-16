@@ -176,6 +176,29 @@ Este documento registra los errores encontrados a lo largo del desarrollo de la 
 
 ---
 
+### 4.3 Desfase de Hoyos en Comparativa vs Compañero (Ida vs Vuelta)
+* **Síntoma:** Al comparar una salida de 9 hoyos jugada en la vuelta (hoyos 10 al 18), un jugador aparecía vacío en la ida y el compañero en la vuelta, o los golpes del compañero aparecían asignados a los hoyos 1-9 en lugar de 10-18.
+* **Causa Raíz:** En las notas de la ronda (`[H:g1,g2,...]`), el array del compañero para 9 hoyos se guardaba con longitud 9 o no se contemplaba el offset cuando la ronda se jugaba en la segunda vuelta (`startHole: 10`). Al parsear y volcar en la tabla comparativa de 18 columnas, se alineaba por defecto a los índices 0-8.
+* **Solución aplicada:**
+  - Si la ronda del usuario es de la vuelta (`slice(9,18)` tiene datos y `slice(0,9)` son ceros), y el array del compañero tiene 9 elementos, se rellena con 9 ceros adelante (`[0,0,0,0,0,0,0,0,0, ...companionHoles]`).
+  - Para rondas completas de 18 hoyos, asegurar que el array tenga exactamente los 18 elementos concatenados de Ida y Vuelta.
+
+---
+
+### 4.4 Discrepancia de Par en Tarjeta vs Detalle (+19 vs +21)
+* **Síntoma:** La tarjeta de historial mostraba "+19" en la etiqueta de resumen, pero al abrir el detalle de la tarjeta figuraba "+21".
+* **Causa Raíz:** La tarjeta de historial calculaba el score relativo usando el par estático de la cancha (`course.par` = 71 o 72), mientras que para salidas de 9 hoyos solo se jugaron par 35 o 36. O bien `playedPar` almacenado en la base de datos difería de la suma real de los pares de los hoyos completados.
+* **Solución aplicada:** Calcular dinámicamente `playedPar` sumando `holesPar[h]` para cada hoyo jugado con golpes > 0 tanto en el cálculo de la tarjeta de historial como en el modal de detalle, garantizando paridad exacta.
+
+---
+
+### 5.4 Reconciliación de Salas Divididas (Ida y Vuelta) vs Ronda Unificada de 18 Hoyos
+* **Síntoma:** Al unificar manualmente dos salidas de 9 hoyos jugadas el mismo día (Ida y Vuelta) en una única tarjeta oficial de 18 hoyos, la función `reconcileFinishedLobbiesWithRounds()` volvía a descargar las dos salas terminadas de Supabase (`G-AR4F` y `G-KAZ4`) y reinyectaba las dos salidas de 9 hoyos divididas.
+* **Causa Raíz:** La sincronización con salas remotas (`golf_lobbies`) no contemplaba si el usuario ya poseía una ronda de 18 hoyos (`strokes` en ida y vuelta) para esa misma cancha y fecha.
+* **Solución aplicada:** Añadir una comprobación en `reconcileFinishedLobbiesWithRounds()`: si ya existe una ronda de 18 hoyos jugados para esa cancha y fecha, se omite la re-creación de rondas de 9 hoyos separadas.
+
+---
+
 ## 6. Despliegue y Caché
 
 ### 6.1 Caché Persistente en Navegadores Móviles

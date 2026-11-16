@@ -342,6 +342,16 @@ async function reconcileFinishedLobbiesWithRounds() {
 
       const newCompanionNotePart = 'Compañeros: ' + companionScores.join(', ');
 
+      // If the user already has an 18-hole round on the same course and date covering this 9-hole lobby, do not restore separate 9-hole rounds
+      const existing18HoleRound = rounds.find(r => 
+        r.courseId === lobby.course_id && 
+        (r.date === lobbyDateUTC || r.date === lobbyDateLocal || Math.abs(new Date(r.date) - new Date(lobbyDateUTC)) <= 86400000) &&
+        r.strokes && r.strokes.slice(0, 9).some(s => s > 0) && r.strokes.slice(9, 18).some(s => s > 0)
+      );
+      if (existing18HoleRound && playedHolesCount < 18) {
+        return;
+      }
+
       // Find matching round in user's rounds: match by ID or by course, date AND hole range (ida vs vuelta)
       let matchingRound = rounds.find(r => 
         r.id === 'round_lobby_' + lobby.id ||
@@ -601,89 +611,63 @@ function ensureCostaRoundsInjected() {
       }
     }
 
-    // 4. Round 14/11/2026 CASI Vuelta 10-18 (Ignacio 56 golpes, Par 35, +21)
-    let existing14VueltaBoya = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(9, 18).some(s => s > 0) && !r.strokes.slice(0, 9).some(s => s > 0));
-    if (!existing14VueltaBoya) {
-      const boya14Vuelta = {
-        id: 'round_silabrador_boya_20261114_vuelta',
-        courseId: 'c-silabrador',
-        date: '2026-11-14',
-        strokes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 7, 6, 6, 5, 6, 7, 7, 4],
-        putts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 2, 2, 1, 2, 4, 3, 2],
-        penalties: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
-        totalStrokes: 56,
-        playedPar: 35,
-        scoreDifferential: 37.4,
-        notes: 'Ronda en tiempo real | Compañeros: Patricio Ferrari (56 golpes, +21) [H:0,0,0,0,0,0,0,0,0,5,4,6,8,10,6,6,6,5]',
-        course: casiCourse
-      };
-      rounds.unshift(boya14Vuelta);
-      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
-        supabaseClient.from('golf_rounds').upsert({
-          id: boya14Vuelta.id,
-          user_id: userSession.user.id,
-          course_id: boya14Vuelta.courseId,
-          date: boya14Vuelta.date,
-          strokes: boya14Vuelta.strokes,
-          putts: boya14Vuelta.putts,
-          penalties: boya14Vuelta.penalties,
-          total_strokes: boya14Vuelta.totalStrokes,
-          played_par: boya14Vuelta.playedPar,
-          score_differential: boya14Vuelta.scoreDifferential,
-          notes: boya14Vuelta.notes
-        }).then(() => console.log('Saved 14/11 CASI Vuelta round for Boya!'));
-      }
-    } else {
-      existing14VueltaBoya.notes = 'Ronda en tiempo real | Compañeros: Patricio Ferrari (56 golpes, +21) [H:0,0,0,0,0,0,0,0,0,5,4,6,8,10,6,6,6,5]';
-      existing14VueltaBoya.playedPar = 35;
-      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
-        supabaseClient.from('golf_rounds').update({
-          played_par: 35,
-          notes: existing14VueltaBoya.notes
-        }).eq('id', existing14VueltaBoya.id).then(() => {});
-      }
-    }
+    // 4. Round 14/11/2026 CASI 18 Hoyos Unificados (Ida + Vuelta: Ignacio 113 golpes, Par 71, +42)
+    // Remove separate 9-hole rounds if present
+    rounds = rounds.filter(r => !(r.date === '2026-11-14' && r.courseId === 'c-silabrador' && (
+      r.id === 'round_silabrador_boya_20261114_vuelta' ||
+      r.id === 'round_silabrador_boya_20261114_ida' ||
+      (r.strokes && (r.strokes.slice(0, 9).every(s => s === 0) || r.strokes.slice(9, 18).every(s => s === 0)))
+    )));
 
-    // 5. Round 14/11/2026 CASI Ida 1-9 (Ignacio 57 golpes, Par 36, +21)
-    let existing14IdaBoya = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(0, 9).some(s => s > 0) && !r.strokes.slice(9, 18).some(s => s > 0));
-    if (!existing14IdaBoya) {
-      const boya14Ida = {
-        id: 'round_silabrador_boya_20261114_ida',
+    let existing14Boya = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador');
+    if (!existing14Boya) {
+      const boya14Round = {
+        id: 'round_silabrador_boya_20261114',
         courseId: 'c-silabrador',
         date: '2026-11-14',
-        strokes: [7, 7, 3, 6, 6, 5, 6, 9, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        putts: [4, 3, 2, 2, 2, 3, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        penalties: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        totalStrokes: 57,
-        playedPar: 36,
-        scoreDifferential: 39.2,
-        notes: 'Ronda en tiempo real | Compañeros: Patricio Ferrari (57 golpes, +21) [H:6,6,7,8,5,5,6,6,8,0,0,0,0,0,0,0,0,0]',
+        strokes: [7, 7, 3, 6, 6, 5, 6, 9, 6, 7, 7, 6, 6, 5, 6, 7, 7, 4],
+        putts: [4, 3, 2, 2, 2, 3, 2, 2, 2, 2, 3, 2, 2, 1, 2, 4, 3, 2],
+        penalties: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+        totalStrokes: 113,
+        playedPar: 71,
+        scoreDifferential: 38.3,
+        notes: 'Ronda en tiempo real | Duración: 4h 05m | Compañeros: Patricio Ferrari (113 golpes, +42) [H:6,6,7,8,5,5,6,6,8,5,4,6,8,10,6,6,6,5]',
         course: casiCourse
       };
-      rounds.unshift(boya14Ida);
+      rounds.unshift(boya14Round);
       if (supabaseConnected && supabaseClient && userSession && userSession.user) {
         supabaseClient.from('golf_rounds').upsert({
-          id: boya14Ida.id,
+          id: boya14Round.id,
           user_id: userSession.user.id,
-          course_id: boya14Ida.courseId,
-          date: boya14Ida.date,
-          strokes: boya14Ida.strokes,
-          putts: boya14Ida.putts,
-          penalties: boya14Ida.penalties,
-          total_strokes: boya14Ida.totalStrokes,
-          played_par: boya14Ida.playedPar,
-          score_differential: boya14Ida.scoreDifferential,
-          notes: boya14Ida.notes
-        }).then(() => console.log('Saved 14/11 CASI Ida round for Boya!'));
+          course_id: boya14Round.courseId,
+          date: boya14Round.date,
+          strokes: boya14Round.strokes,
+          putts: boya14Round.putts,
+          penalties: boya14Round.penalties,
+          total_strokes: boya14Round.totalStrokes,
+          played_par: boya14Round.playedPar,
+          score_differential: boya14Round.scoreDifferential,
+          notes: boya14Round.notes
+        }).then(() => console.log('Saved 14/11 CASI 18-hole unified round for Boya!'));
       }
     } else {
-      existing14IdaBoya.notes = 'Ronda en tiempo real | Compañeros: Patricio Ferrari (57 golpes, +21) [H:6,6,7,8,5,5,6,6,8,0,0,0,0,0,0,0,0,0]';
-      existing14IdaBoya.playedPar = 36;
+      existing14Boya.strokes = [7, 7, 3, 6, 6, 5, 6, 9, 6, 7, 7, 6, 6, 5, 6, 7, 7, 4];
+      existing14Boya.putts = [4, 3, 2, 2, 2, 3, 2, 2, 2, 2, 3, 2, 2, 1, 2, 4, 3, 2];
+      existing14Boya.penalties = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+      existing14Boya.totalStrokes = 113;
+      existing14Boya.playedPar = 71;
+      existing14Boya.scoreDifferential = 38.3;
+      existing14Boya.notes = 'Ronda en tiempo real | Duración: 4h 05m | Compañeros: Patricio Ferrari (113 golpes, +42) [H:6,6,7,8,5,5,6,6,8,5,4,6,8,10,6,6,6,5]';
       if (supabaseConnected && supabaseClient && userSession && userSession.user) {
         supabaseClient.from('golf_rounds').update({
-          played_par: 36,
-          notes: existing14IdaBoya.notes
-        }).eq('id', existing14IdaBoya.id).then(() => {});
+          strokes: existing14Boya.strokes,
+          putts: existing14Boya.putts,
+          penalties: existing14Boya.penalties,
+          total_strokes: 113,
+          played_par: 71,
+          score_differential: 38.3,
+          notes: existing14Boya.notes
+        }).eq('id', existing14Boya.id).then(() => {});
       }
     }
   } else {
@@ -828,11 +812,20 @@ function ensureCostaRoundsInjected() {
 
     // 4. Round 14/11/2026 CASI Vuelta 10-18 & Ida 1-9 (Patricio 56 y 57 golpes)
     // First, purge any corrupted / inverted 14/11 rounds where notes mention Patricio Ferrari as companion
+    // 4. Round 14/11/2026 CASI 18 Hoyos Unificados (Ida + Vuelta: Patricio 113 golpes, Par 71, +42)
+    // First, purge separate 9-hole rounds and any corrupted rounds for 14/11
+    const separate9HoleIds = [
+      'round_silabrador_20261114_vuelta', 
+      'round_silabrador_20261114_ida',
+      'round_lobby_G-KAZ4', 
+      'round_lobby_G-AR4F'
+    ];
     rounds = rounds.filter(r => {
       if (r.date === '2026-11-14' && r.courseId === 'c-silabrador') {
-        const notes = r.notes || '';
-        if (/Compa(?:ñ|\uFFFD|n)?eros:\s*[^|]*Patricio\s+Ferrari/i.test(notes)) {
-          console.log('Purging corrupted inverted round for 14/11:', r.id);
+        const is9Holes = r.strokes && (r.strokes.slice(0, 9).every(s => s === 0) || r.strokes.slice(9, 18).every(s => s === 0));
+        const isCorrupted = /Compa(?:ñ|\uFFFD|n)?eros:\s*[^|]*Patricio\s+Ferrari/i.test(r.notes || '');
+        if (separate9HoleIds.includes(r.id) || is9Holes || isCorrupted) {
+          console.log('Purging separate/corrupted round for 14/11 (unified into 18):', r.id);
           if (supabaseConnected && supabaseClient && userSession && userSession.user && r.id) {
             supabaseClient.from('golf_rounds').delete().eq('id', r.id).then(() => {});
           }
@@ -842,114 +835,57 @@ function ensureCostaRoundsInjected() {
       return true;
     });
 
-    // 4a. Vuelta (Hoyos 10-18, Patricio 56 golpes, Par 35, +21)
-    let existing14VueltaPato = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(9, 18).some(s => s > 0) && !r.strokes.slice(0, 9).some(s => s > 0));
-    if (!existing14VueltaPato) {
-      const pato14Vuelta = {
-        id: 'round_silabrador_20261114_vuelta',
+    let existing14Pato = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador');
+    if (!existing14Pato) {
+      const pato14Round = {
+        id: 'round_silabrador_20261114',
         courseId: 'c-silabrador',
         date: '2026-11-14',
-        strokes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 4, 6, 6, 9, 6, 5, 6, 5],
-        putts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 2, 0, 2, 2],
-        penalties: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 1, 0, 0],
-        totalStrokes: 56,
-        playedPar: 35,
-        scoreDifferential: 37.4,
-        notes: 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (56 golpes, +21) [H:0,0,0,0,0,0,0,0,0,7,7,7,6,5,6,7,7,4]',
+        strokes: [5, 5, 6, 8, 5, 5, 6, 6, 7, 5, 4, 6, 6, 9, 6, 5, 6, 5],
+        putts: [2, 2, 0, 1, 2, 3, 2, 3, 1, 2, 2, 2, 0, 0, 2, 0, 2, 2],
+        penalties: [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 1, 0, 1, 0, 0],
+        totalStrokes: 113,
+        playedPar: 71,
+        scoreDifferential: 38.3,
+        notes: 'Ronda en tiempo real | Duración: 4h 05m | Compañeros: Boya (Ignacio Gelosi) (113 golpes, +42) [H:8,8,3,6,6,5,6,9,6,7,7,7,6,5,6,7,7,4]',
         course: casiCourse
       };
-      rounds.unshift(pato14Vuelta);
+      rounds.unshift(pato14Round);
 
       if (supabaseConnected && supabaseClient && userSession && userSession.user) {
         supabaseClient.from('golf_rounds').upsert({
-          id: pato14Vuelta.id,
+          id: pato14Round.id,
           user_id: userSession.user.id,
-          course_id: pato14Vuelta.courseId,
-          date: pato14Vuelta.date,
-          strokes: pato14Vuelta.strokes,
-          putts: pato14Vuelta.putts,
-          penalties: pato14Vuelta.penalties,
-          total_strokes: pato14Vuelta.totalStrokes,
-          played_par: pato14Vuelta.playedPar,
-          score_differential: pato14Vuelta.scoreDifferential,
-          notes: pato14Vuelta.notes
-        }).then(() => console.log('Saved 14/11 CASI Vuelta round for Patricio!'));
+          course_id: pato14Round.courseId,
+          date: pato14Round.date,
+          strokes: pato14Round.strokes,
+          putts: pato14Round.putts,
+          penalties: pato14Round.penalties,
+          total_strokes: pato14Round.totalStrokes,
+          played_par: pato14Round.playedPar,
+          score_differential: pato14Round.scoreDifferential,
+          notes: pato14Round.notes
+        }).then(() => console.log('Saved 14/11 CASI 18-hole unified round for Patricio!'));
       }
     } else {
-      existing14VueltaPato.notes = 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (56 golpes, +21) [H:0,0,0,0,0,0,0,0,0,7,7,7,6,5,6,7,7,4]';
-      existing14VueltaPato.strokes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 4, 6, 6, 9, 6, 5, 6, 5];
-      existing14VueltaPato.putts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 2, 0, 2, 2];
-      existing14VueltaPato.penalties = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 1, 0, 0];
-      existing14VueltaPato.totalStrokes = 56;
-      existing14VueltaPato.playedPar = 35;
-      existing14VueltaPato.scoreDifferential = 37.4;
+      existing14Pato.notes = 'Ronda en tiempo real | Duración: 4h 05m | Compañeros: Boya (Ignacio Gelosi) (113 golpes, +42) [H:8,8,3,6,6,5,6,9,6,7,7,7,6,5,6,7,7,4]';
+      existing14Pato.strokes = [5, 5, 6, 8, 5, 5, 6, 6, 7, 5, 4, 6, 6, 9, 6, 5, 6, 5];
+      existing14Pato.putts = [2, 2, 0, 1, 2, 3, 2, 3, 1, 2, 2, 2, 0, 0, 2, 0, 2, 2];
+      existing14Pato.penalties = [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 1, 0, 1, 0, 0];
+      existing14Pato.totalStrokes = 113;
+      existing14Pato.playedPar = 71;
+      existing14Pato.scoreDifferential = 38.3;
       if (supabaseConnected && supabaseClient && userSession && userSession.user) {
         supabaseClient.from('golf_rounds').update({
-          strokes: existing14VueltaPato.strokes,
-          putts: existing14VueltaPato.putts,
-          penalties: existing14VueltaPato.penalties,
-          total_strokes: 56,
-          played_par: 35,
-          score_differential: 37.4,
-          notes: existing14VueltaPato.notes
-        }).eq('id', existing14VueltaPato.id).then(() => {
-          console.log('Synchronized 14/11 CASI Vuelta round for Patricio in cloud!');
-        });
-      }
-    }
-
-    // 4b. Ida (Hoyos 1-9, Patricio 57 golpes, Par 36, +21)
-    let existing14IdaPato = rounds.find(r => r.date === '2026-11-14' && r.courseId === 'c-silabrador' && r.strokes && r.strokes.slice(0, 9).some(s => s > 0) && !r.strokes.slice(9, 18).some(s => s > 0));
-    if (!existing14IdaPato) {
-      const pato14Ida = {
-        id: 'round_silabrador_20261114_ida',
-        courseId: 'c-silabrador',
-        date: '2026-11-14',
-        strokes: [5, 5, 6, 8, 5, 5, 6, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        putts: [2, 2, 0, 1, 2, 3, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        penalties: [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        totalStrokes: 57,
-        playedPar: 36,
-        scoreDifferential: 39.2,
-        notes: 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (57 golpes, +21) [H:8,8,3,6,6,5,6,9,6,0,0,0,0,0,0,0,0,0]',
-        course: casiCourse
-      };
-      rounds.unshift(pato14Ida);
-
-      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
-        supabaseClient.from('golf_rounds').upsert({
-          id: pato14Ida.id,
-          user_id: userSession.user.id,
-          course_id: pato14Ida.courseId,
-          date: pato14Ida.date,
-          strokes: pato14Ida.strokes,
-          putts: pato14Ida.putts,
-          penalties: pato14Ida.penalties,
-          total_strokes: pato14Ida.totalStrokes,
-          played_par: pato14Ida.playedPar,
-          score_differential: pato14Ida.scoreDifferential,
-          notes: pato14Ida.notes
-        }).then(() => console.log('Saved 14/11 CASI Ida round for Patricio!'));
-      }
-    } else {
-      existing14IdaPato.notes = 'Ronda en tiempo real | Compañeros: Boya (Ignacio Gelosi) (57 golpes, +21) [H:8,8,3,6,6,5,6,9,6,0,0,0,0,0,0,0,0,0]';
-      existing14IdaPato.strokes = [5, 5, 6, 8, 5, 5, 6, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      existing14IdaPato.putts = [2, 2, 0, 1, 2, 3, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      existing14IdaPato.penalties = [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      existing14IdaPato.totalStrokes = 57;
-      existing14IdaPato.playedPar = 36;
-      existing14IdaPato.scoreDifferential = 39.2;
-      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
-        supabaseClient.from('golf_rounds').update({
-          strokes: existing14IdaPato.strokes,
-          putts: existing14IdaPato.putts,
-          penalties: existing14IdaPato.penalties,
-          total_strokes: 57,
-          played_par: 36,
-          score_differential: 39.2,
-          notes: existing14IdaPato.notes
-        }).eq('id', existing14IdaPato.id).then(() => {
-          console.log('Synchronized 14/11 CASI Ida round for Patricio in cloud!');
+          strokes: existing14Pato.strokes,
+          putts: existing14Pato.putts,
+          penalties: existing14Pato.penalties,
+          total_strokes: 113,
+          played_par: 71,
+          score_differential: 38.3,
+          notes: existing14Pato.notes
+        }).eq('id', existing14Pato.id).then(() => {
+          console.log('Synchronized 14/11 CASI 18-hole unified round for Patricio in cloud!');
         });
       }
     }
