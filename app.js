@@ -280,7 +280,7 @@ function isSameHoleRange(strokesA, strokesB) {
 }
 
 async function reconcileFinishedLobbiesWithRounds() {
-  if (!supabaseConnected || !supabaseClient || !userSession || !userSession.user) return;
+  if (!supabaseConnected || !supabaseClient) return;
   try {
     const { data: finishedLobbies, error } = await supabaseClient
       .from('golf_live_lobbies')
@@ -295,7 +295,16 @@ async function reconcileFinishedLobbiesWithRounds() {
 
     finishedLobbies.forEach(lobby => {
       if (!lobby.players || lobby.players.length < 2) return;
-      const myPlayer = lobby.players.find(p => p.user_id === userSession.user.id);
+      let myPlayer = null;
+      if (userSession && userSession.user) {
+        myPlayer = lobby.players.find(p => p.user_id === userSession.user.id);
+      }
+      if (!myPlayer) {
+        const localName = localStorage.getItem('golf_tracker_lobby_player_name');
+        if (localName) {
+          myPlayer = lobby.players.find(p => p.name && p.name.toLowerCase() === localName.toLowerCase());
+        }
+      }
       if (!myPlayer) return;
       // Process if either user finished or lobby status is marked finished
       if (!myPlayer.finished && lobby.status !== 'finished') return;
@@ -325,7 +334,7 @@ async function reconcileFinishedLobbiesWithRounds() {
 
       // Generate companion scores with hole breakdown including penalties
       const companionScores = lobby.players
-        .filter(p => p.user_id !== userSession.user.id)
+        .filter(p => p !== myPlayer)
         .map(p => {
           const pPens = p.penalties || Array(18).fill(0);
           const pStrokesArr = p.strokes || Array(18).fill(0);
@@ -429,7 +438,10 @@ async function reconcileFinishedLobbiesWithRounds() {
 
         let currentNotes = matchingRound.notes || '';
         const hasSelfAsCompanion = /Compa(?:ñ|\uFFFD|n)?eros:\s*[^|]*Patricio\s+Ferrari/i.test(currentNotes);
-        if (hasSelfAsCompanion || !currentNotes.includes(companionScores[0])) {
+        const currentCompMatch = currentNotes.match(/Compa(?:ñ|\uFFFD|n)?eros:\s*([^|]+)/i);
+        const currentCompText = currentCompMatch ? currentCompMatch[1].trim() : '';
+        const targetCompText = companionScores.join(', ');
+        if (hasSelfAsCompanion || currentCompText !== targetCompText) {
           if (/Compa(?:ñ|\uFFFD|n)?eros:\s*[^|]+/i.test(currentNotes)) {
             currentNotes = currentNotes.replace(/Compa(?:ñ|\uFFFD|n)?eros:\s*[^|]+/, newCompanionNotePart);
           } else {
@@ -886,6 +898,62 @@ function ensureCostaRoundsInjected() {
           notes: existing14Pato.notes
         }).eq('id', existing14Pato.id).then(() => {
           console.log('Synchronized 14/11 CASI 18-hole unified round for Patricio in cloud!');
+        });
+      }
+    }
+
+    // 5. Round 29/11/2026 CASI Vuelta 10-18 (Patricio 61 golpes, Par 35, +26)
+    let existing29Pato = rounds.find(r => r.date === '2026-11-29' && r.courseId === 'c-silabrador');
+    if (!existing29Pato) {
+      const pato29Round = {
+        id: 'round_silabrador_20261129',
+        courseId: 'c-silabrador',
+        date: '2026-11-29',
+        strokes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 5, 7, 6, 5, 6, 6, 4, 8],
+        putts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0, 2, 3, 2, 2, 2],
+        penalties: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0],
+        totalStrokes: 61,
+        playedPar: 35,
+        scoreDifferential: 46.5,
+        notes: 'Ronda en tiempo real | Compañeros: Jano (55 golpes, +20) [H:0,0,0,0,0,0,0,0,0,6,5,7,5,7,5,7,6,7], Juan (52 golpes, +17) [H:0,0,0,0,0,0,0,0,0,6,5,7,6,7,5,5,6,5]',
+        course: casiCourse
+      };
+      rounds.unshift(pato29Round);
+
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').upsert({
+          id: pato29Round.id,
+          user_id: userSession.user.id,
+          course_id: pato29Round.courseId,
+          date: pato29Round.date,
+          strokes: pato29Round.strokes,
+          putts: pato29Round.putts,
+          penalties: pato29Round.penalties,
+          total_strokes: pato29Round.totalStrokes,
+          played_par: pato29Round.playedPar,
+          score_differential: pato29Round.scoreDifferential,
+          notes: pato29Round.notes
+        }).then(() => console.log('Saved 29/11 CASI Vuelta round for Patricio!'));
+      }
+    } else {
+      existing29Pato.notes = 'Ronda en tiempo real | Compañeros: Jano (55 golpes, +20) [H:0,0,0,0,0,0,0,0,0,6,5,7,5,7,5,7,6,7], Juan (52 golpes, +17) [H:0,0,0,0,0,0,0,0,0,6,5,7,6,7,5,5,6,5]';
+      existing29Pato.strokes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 5, 7, 6, 5, 6, 6, 4, 8];
+      existing29Pato.putts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0, 2, 3, 2, 2, 2];
+      existing29Pato.penalties = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0];
+      existing29Pato.totalStrokes = 61;
+      existing29Pato.playedPar = 35;
+      existing29Pato.scoreDifferential = 46.5;
+      if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+        supabaseClient.from('golf_rounds').update({
+          strokes: existing29Pato.strokes,
+          putts: existing29Pato.putts,
+          penalties: existing29Pato.penalties,
+          total_strokes: 61,
+          played_par: 35,
+          score_differential: 46.5,
+          notes: existing29Pato.notes
+        }).eq('id', existing29Pato.id).then(() => {
+          console.log('Synchronized 29/11 CASI round for Patricio in cloud!');
         });
       }
     }
@@ -3745,7 +3813,9 @@ function renderCardComparisonTable(round, companion) {
   let totalUserAll = 0;
   let totalCompAll = 0;
   playedIndices.forEach(i => {
-    totalUserAll += (userStrokes[i] || 0);
+    const rawS = userStrokes[i] || 0;
+    const pen = (round.penalties && round.penalties[i]) ? round.penalties[i] : 0;
+    totalUserAll += (rawS > 0 ? (rawS + pen) : 0);
     totalCompAll += (compStrokes[i] || 0);
   });
   const diffTotal = totalUserAll - totalCompAll;
@@ -4336,6 +4406,20 @@ async function finishLiveRound() {
     // Lobby completion steps
     let companionNotes = '';
     if (activeLobbyId && lobbyState && lobbyState.players) {
+      // Fetch latest remote lobby state first so companionScores includes peers' final scores
+      try {
+        const { data: latestLobby } = await supabaseClient
+          .from('golf_live_lobbies')
+          .select('*')
+          .eq('id', activeLobbyId)
+          .single();
+        if (latestLobby && Array.isArray(latestLobby.players) && latestLobby.players.length > 0) {
+          lobbyState = latestLobby;
+        }
+      } catch (fetchErr) {
+        console.warn('Error fetching latest lobby on finish:', fetchErr);
+      }
+
       const myIdx = getMyPlayerIndexInLobby();
       let myPlayer = lobbyState.players[myIdx];
       if (myPlayer) {
@@ -5101,6 +5185,12 @@ async function syncLobby(lobbyId) {
       }
       renderLiveMultiplayerTabs();
     }
+
+    // If the live group leaderboard modal is currently open, refresh it with latest scores
+    const liveLeaderboardModal = document.getElementById('modal-live-leaderboard');
+    if (liveLeaderboardModal && liveLeaderboardModal.style.display === 'flex') {
+      openLiveLeaderboardModal();
+    }
   } catch (err) {
     console.error('Error in lobby sync:', err);
   }
@@ -5125,7 +5215,7 @@ async function joinMultiplayerLobby(lobbyId) {
     }
 
     if (data.status === 'finished') {
-      alert('Esta ronda multijugador ya ha finalizado.');
+      openFinishedLobbyLeaderboard(data);
       return;
     }
 
@@ -5414,16 +5504,49 @@ async function executeLobbyDatabaseUpdate() {
   isDbUpdateInProgress = true;
   try {
     const myIdx = getMyPlayerIndexInLobby();
-    if (lobbyState.players && lobbyState.players[myIdx]) {
-      lobbyState.players[myIdx].strokes = [...liveStrokes];
-      lobbyState.players[myIdx].putts = [...livePutts];
-      lobbyState.players[myIdx].penalties = [...livePenalties];
+
+    // 1. Fetch latest remote lobby state to avoid wiping out peers' recent scores
+    let remotePlayers = null;
+    try {
+      const { data: latestLobby } = await supabaseClient
+        .from('golf_live_lobbies')
+        .select('players')
+        .eq('id', activeLobbyId)
+        .single();
+      if (latestLobby && Array.isArray(latestLobby.players) && latestLobby.players.length > 0) {
+        remotePlayers = latestLobby.players;
+      }
+    } catch (fetchErr) {
+      console.warn('Could not fetch latest lobby before update:', fetchErr);
     }
+
+    let playersToUpdate = remotePlayers || lobbyState.players || [];
+
+    // Find our player in playersToUpdate (by user_id first, then by name, fallback to myIdx)
+    let targetIdx = -1;
+    if (userSession && userSession.user) {
+      targetIdx = playersToUpdate.findIndex(p => p.user_id === userSession.user.id);
+    }
+    if (targetIdx === -1) {
+      const localName = localStorage.getItem('golf_tracker_lobby_player_name');
+      if (localName) {
+        targetIdx = playersToUpdate.findIndex(p => p.name && p.name.toLowerCase() === localName.toLowerCase());
+      }
+    }
+    if (targetIdx === -1) targetIdx = myIdx;
+
+    if (playersToUpdate[targetIdx]) {
+      playersToUpdate[targetIdx].strokes = [...liveStrokes];
+      playersToUpdate[targetIdx].putts = [...livePutts];
+      playersToUpdate[targetIdx].penalties = [...livePenalties];
+    }
+
+    lobbyState.players = playersToUpdate;
 
     await supabaseClient
       .from('golf_live_lobbies')
       .update({
-        players: lobbyState.players,
+        players: playersToUpdate,
         updated_at: new Date().toISOString()
       })
       .eq('id', activeLobbyId);
@@ -5550,7 +5673,157 @@ function renderLiveMultiplayerTabs() {
 
     container.appendChild(btn);
   });
+
+  // Add Group Leaderboard Button
+  const boardBtn = document.createElement('button');
+  boardBtn.type = 'button';
+  boardBtn.className = 'btn-xs-template';
+  boardBtn.style.cssText = 'background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.4); color: #38bdf8; font-weight: 700;';
+  boardBtn.innerHTML = '📊 Marcador Grupal';
+  boardBtn.addEventListener('click', () => {
+    openLiveLeaderboardModal();
+  });
+  container.appendChild(boardBtn);
 }
+
+function openLiveLeaderboardModal() {
+  if (!lobbyState || !lobbyState.players) return;
+  const modal = document.getElementById('modal-live-leaderboard');
+  const body = document.getElementById('live-leaderboard-body');
+  const title = document.getElementById('live-leaderboard-title');
+  if (!modal || !body) return;
+
+  const course = liveCourse || courses.find(c => c.id === lobbyState.course_id) || DEFAULT_COURSES.find(c => c.id === lobbyState.course_id);
+  const coursePars = (course && course.holesPar) ? course.holesPar : Array(18).fill(4);
+  const myIdx = getMyPlayerIndexInLobby();
+
+  let holesList = liveHolesList;
+  if (!holesList || holesList.length === 0) {
+    if (lobbyState.players[0] && lobbyState.players[0].holes_list) {
+      holesList = lobbyState.players[0].holes_list;
+    } else {
+      holesList = Array.from({length: 18}, (_, i) => i);
+    }
+  }
+
+  if (title) {
+    title.textContent = '📊 Marcador: ' + (course ? course.name.split(' - ')[0] : 'Partida') + ' (' + holesList.length + ' Hoyos)';
+  }
+
+  // Calculate totals and ranks for all players
+  const playerStats = lobbyState.players.map((p, idx) => {
+    const pens = p.penalties || Array(18).fill(0);
+    const strokes = p.strokes || Array(18).fill(0);
+    let totalStrokes = 0;
+    let playedPar = 0;
+    holesList.forEach(h => {
+      const s = strokes[h] || 0;
+      const pen = pens[h] || 0;
+      if (s > 0) {
+        totalStrokes += (s + pen);
+        playedPar += coursePars[h];
+      }
+    });
+    const diff = totalStrokes - playedPar;
+    const diffText = totalStrokes === 0 ? 'E' : (diff === 0 ? 'E' : (diff > 0 ? '+' + diff : String(diff)));
+    const isMe = (idx === myIdx);
+    return {
+      player: p,
+      idx: idx,
+      name: isMe ? (p.name + ' (Tú)') : p.name,
+      totalStrokes: totalStrokes,
+      diff: diff,
+      diffText: diffText,
+      finished: p.finished
+    };
+  });
+
+  // Sort by totalStrokes for standings summary
+  const sortedStats = [...playerStats].sort((a, b) => {
+    if (a.totalStrokes === 0 && b.totalStrokes > 0) return 1;
+    if (b.totalStrokes === 0 && a.totalStrokes > 0) return -1;
+    return a.totalStrokes - b.totalStrokes;
+  });
+
+  let html = '<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; justify-content: center;">';
+
+  sortedStats.forEach((st, rank) => {
+    const medal = rank === 0 ? '🥇' : (rank === 1 ? '🥈' : (rank === 2 ? '🥉' : ('#' + (rank + 1))));
+    const badgeColor = st.diff < 0 ? '#10b981' : (st.diff > 0 ? '#f87171' : '#94a3b8');
+    html += '<div style="background: rgba(255,255,255,0.04); border: 1px solid var(--border-color); border-radius: 0.5rem; padding: 0.4rem 0.65rem; display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem;">' +
+      '<span>' + medal + '</span>' +
+      '<strong>' + st.name + '</strong>' +
+      '<span style="color: #fff; font-weight: 800;">' + st.totalStrokes + '</span>' +
+      '<span style="color: ' + badgeColor + '; font-weight: 700; font-size: 0.72rem;">(' + st.diffText + ')</span>' +
+      (st.finished ? '<span>🏁</span>' : '') +
+      '</div>';
+  });
+
+  html += '</div>' +
+    '<div class="table-card-wrapper" style="overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; border-radius: 0.5rem; border: 1px solid var(--border-color); background: rgba(15, 23, 42, 0.4);">' +
+    '<table class="scorecard-view-table" style="width: 100%; min-width: ' + Math.max(360, (holesList.length + 3) * 36) + 'px; font-size: 0.75rem;">' +
+    '<thead><tr class="header-row">' +
+    '<th style="min-width: 65px; text-align: left; padding-left: 0.5rem;">Hoyo</th>';
+
+  holesList.forEach(h => {
+    html += '<th style="padding: 0.35rem 0.25rem;">' + (h + 1) + '</th>';
+  });
+  html += '<th class="bg-gray font-bold" style="padding: 0.35rem 0.5rem;">TOTAL</th></tr></thead><tbody>';
+
+  // Par row
+  html += '<tr><td class="row-label">Par</td>';
+  let totalPar = 0;
+  holesList.forEach(h => {
+    const p = coursePars[h];
+    totalPar += p;
+    html += '<td>' + p + '</td>';
+  });
+  html += '<td class="bg-gray font-bold">' + totalPar + '</td></tr>';
+
+  // Each player row
+  playerStats.forEach(st => {
+    const pPens = st.player.penalties || Array(18).fill(0);
+    const pStrokes = st.player.strokes || Array(18).fill(0);
+    const isMe = (st.idx === myIdx);
+    const nameColor = isMe ? '#10b981' : '#38bdf8';
+
+    html += '<tr><td class="row-label font-bold" style="color: ' + nameColor + '; white-space: nowrap;">' + st.name + '</td>';
+    holesList.forEach(h => {
+      const rawS = pStrokes[h] || 0;
+      const pen = pPens[h] || 0;
+      const s = rawS > 0 ? (rawS + pen) : 0;
+      const p = coursePars[h];
+      const diff = s - p;
+      let cls = '';
+      if (s > 0) {
+        if (diff <= -1) cls = 'score-cell-birdie';
+        else if (diff === 0) cls = '';
+        else if (diff === 1) cls = 'score-cell-bogey';
+        else if (diff >= 2) cls = 'score-cell-double';
+      }
+      html += '<td class="' + cls + ' font-bold">' + (s > 0 ? s : '-') + '</td>';
+    });
+    html += '<td class="bg-gray font-extrabold" style="color: ' + nameColor + '; font-size: 0.8rem;">' + st.totalStrokes + '</td></tr>';
+  });
+
+  html += '</tbody></table></div>';
+
+  body.innerHTML = html;
+  modal.style.display = 'flex';
+}
+window.openLiveLeaderboardModal = openLiveLeaderboardModal;
+
+function closeLiveLeaderboardModal() {
+  const modal = document.getElementById('modal-live-leaderboard');
+  if (modal) modal.style.display = 'none';
+}
+window.closeLiveLeaderboardModal = closeLiveLeaderboardModal;
+
+function openFinishedLobbyLeaderboard(lobbyData) {
+  lobbyState = lobbyData;
+  openLiveLeaderboardModal();
+}
+window.openFinishedLobbyLeaderboard = openFinishedLobbyLeaderboard;
 
 function returnToMyLiveScorecard() {
   if (!lobbyState || !lobbyState.players) return;

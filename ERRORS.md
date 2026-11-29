@@ -199,6 +199,36 @@ Este documento registra los errores encontrados a lo largo del desarrollo de la 
 
 ---
 
+### 4.5 Omisión de Penalidades en el Resumen Total de Comparativa vs Compañero
+* **Síntoma:** Al comparar la tarjeta vs un compañero, la tabla hoyo por hoyo mostraba un total neto (ej: Tú: 61, Juan: 52, Diferencia +9), pero la barra inferior de resultado decía "Juan ganó por 4 golpes" y "Tú: 56 vs Juan: 52".
+* **Causa Raíz:** En `renderCardComparisonTable()`, la suma del subtotal de hoyos sumaba correctamente `rawStroke + penalty`, pero el acumulador final `totalUserAll` solo sumaba `userStrokes[i]` sin añadir `round.penalties[i]`. En consecuencia, la diferencia final se calculaba contra los golpes brutos sin multas (56 - 52 = 4 en vez de 61 - 52 = 9).
+* **Solución aplicada:** Añadir `const pen = (round.penalties && round.penalties[i]) ? round.penalties[i] : 0; totalUserAll += (rawS > 0 ? (rawS + pen) : 0);` en el cálculo del badge final.
+
+---
+
+### 5.5 Carrera de Escritura (Race Condition) en Partidas Multijugador en Vivo
+* **Síntoma:** Durante una ronda con 3 o más jugadores, algunos jugadores reportaban que no veían los golpes de otros compañeros, o que ciertos hoyos aparecían en 0 o vacíos.
+* **Causa Raíz:** Cada cliente que registraba un golpe ejecutaba `executeLobbyDatabaseUpdate()` enviando su copia local completa del array `players`. Si Player A y Player B anotaban al mismo tiempo, la escritura de A sobreescribía los golpes recién cargados por B en Supabase antes del siguiente ciclo de polling.
+* **Solución aplicada:** Antes de actualizar el lobby en Supabase, `executeLobbyDatabaseUpdate()` consulta el registro remoto más reciente, fusiona únicamente la posición del jugador local (preservando los hoyos y datos de los demás jugadores) y luego guarda el array combinado.
+
+---
+
+### 5.6 Reconciliación Incompleta de Notas con Múltiples Compañeros
+* **Síntoma:** Si el primer compañero de la lista (índice 0) ya había registrado sus golpes, los golpes o actualizaciones de los demás compañeros (índices 1+) no se sincronizaban en las notas de la tarjeta local.
+* **Causa Raíz:** La condición evaluaba `!currentNotes.includes(companionScores[0])`. Si el primer compañero coincidía, la función asumía que no había cambios, ignorando si el segundo o tercer compañero habían sumado nuevos hoyos.
+* **Solución aplicada:** Comparar la cadena completa de compañeros `currentCompText !== targetCompText`, garantizando que cualquier cambio en cualquier compañero fuerce la actualización.
+
+---
+
+### 5.7 Acceso a Salas Finalizadas y Marcador Grupal en Vivo
+* **Síntoma:** Al abrir un enlace de una partida finalizada (?lobby=CODE), aparecía una alerta bloqueante de que la sala había terminado y no se podía ver ningún score. Además, durante el juego en vivo solo se podía ver un jugador y un hoyo a la vez.
+* **Causa Raíz:** `joinMultiplayerLobby()` abortaba la ejecución si `status === 'finished'`. No existía un modal dedicado para desplegar la tabla completa de posiciones.
+* **Solución aplicada:** 
+  1. Si la partida está finalizada, abre directamente el modal con la tabla de posiciones completa de todos los jugadores.
+  2. Se añadió el botón "📊 Marcador Grupal" en vivo que despliega la tarjeta completa hoyo por hoyo de todos los participantes simultáneamente.
+
+---
+
 ## 6. Despliegue y Caché
 
 ### 6.1 Caché Persistente en Navegadores Móviles

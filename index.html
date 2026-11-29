@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- CSS Stylesheet -->
-  <link rel="stylesheet" href="styles.css?v=127">
+  <link rel="stylesheet" href="styles.css?v=128">
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Supabase JS Client CDN -->
@@ -1053,8 +1053,24 @@
     </div>
   </div>
 
+  <!-- Modal: Live Multiplayer Group Leaderboard / Scorecard -->
+  <div class="modal-overlay" id="modal-live-leaderboard" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); z-index: 1000; align-items: center; justify-content: center; padding: 1rem;">
+    <div class="modal-content max-w-3xl" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 1rem; overflow: hidden; max-height: 90vh; display: flex; flex-direction: column; width: 100%;">
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color);">
+        <h3 class="modal-title" id="live-leaderboard-title" style="margin: 0; font-size: 1.05rem; font-weight: 800; color: #fff;">📊 Marcador del Grupo</h3>
+        <button class="modal-close" type="button" onclick="closeLiveLeaderboardModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="live-leaderboard-body" style="padding: 1rem; overflow-y: auto; -webkit-overflow-scrolling: touch;">
+        <!-- Dynamic Leaderboard Table -->
+      </div>
+      <div class="modal-footer" style="padding: 0.75rem 1.25rem; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end;">
+        <button type="button" class="btn btn-secondary" onclick="closeLiveLeaderboardModal()">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- JavaScript Application -->
-  <script src="app.js?v=127"></script>
+  <script src="app.js?v=128"></script>
 
 
 
