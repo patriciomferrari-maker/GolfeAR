@@ -475,6 +475,7 @@ async function reconcileFinishedLobbiesWithRounds() {
     });
 
     if (updatedAny) {
+      saveData('golf_tracker_rounds', rounds);
       console.log('Reconciled multiplayer companions with final cloud lobby scores!');
       renderHistoryTable();
       updateDashboard();
@@ -1078,9 +1079,58 @@ async function loadData() {
   reconcileFinishedLobbiesWithRounds();
 }
 
+// Save silent local rolling backup snapshot in localStorage (no UI)
+function saveSilentRoundsBackup(reason, roundsList) {
+  try {
+    const source = Array.isArray(roundsList) ? roundsList : rounds;
+    if (!Array.isArray(source) || source.length === 0) return;
+
+    const compactRounds = source.map(r => ({
+      id: r.id,
+      courseId: r.courseId,
+      date: r.date,
+      strokes: r.strokes,
+      putts: r.putts,
+      penalties: r.penalties,
+      totalStrokes: r.totalStrokes,
+      playedPar: r.playedPar,
+      scoreDifferential: r.scoreDifferential,
+      notes: r.notes || null
+    }));
+    const signature = compactRounds.map(r => `${r.id}:${r.totalStrokes}:${(r.notes || '').length}`).join('|');
+
+    const raw = localStorage.getItem('golf_tracker_rounds_backup');
+    let history = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(history)) history = [];
+
+    if (history.length > 0 && history[0].signature === signature && reason !== 'before_delete') {
+      return;
+    }
+
+    history.unshift({
+      timestamp: new Date().toISOString(),
+      reason: reason || 'auto',
+      count: compactRounds.length,
+      signature: signature,
+      rounds: compactRounds
+    });
+
+    if (history.length > 10) {
+      history = history.slice(0, 10);
+    }
+
+    localStorage.setItem('golf_tracker_rounds_backup', JSON.stringify(history));
+  } catch (err) {
+    console.warn('Silent backup snapshot skipped:', err);
+  }
+}
+
 // Save data helper
 function saveData(key, data) {
   localStorage.setItem(key, JSON.stringify(data));
+  if (key === 'golf_tracker_rounds') {
+    saveSilentRoundsBackup('auto_sync', data);
+  }
 }
 
 // Set up UI Event Listeners
@@ -1120,6 +1170,7 @@ function updateLiveTimer() {
 // Helper: Delete round handler
 window.promptDeleteRound = async function(roundId) {
   if (confirm('¿Estás seguro de que deseas eliminar esta ronda? Esta acción es irreversible.')) {
+    saveSilentRoundsBackup('before_delete', rounds);
     try {
       if (supabaseConnected && supabaseClient && userSession && userSession.user) {
         const { error } = await supabaseClient
