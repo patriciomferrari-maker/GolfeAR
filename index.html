@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- CSS Stylesheet -->
-  <link rel="stylesheet" href="styles.css?v=129">
+  <link rel="stylesheet" href="styles.css?v=130">
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Supabase JS Client CDN -->
@@ -264,7 +264,10 @@
           <!-- Panel A: Create Game -->
           <div id="panel-create-game" style="display: flex; flex-direction: column; gap: 1.25rem; width: 100%;">
             <div class="form-group">
-              <label for="live-course-select" class="form-label">Seleccioná la Cancha</label>
+              <div class="flex-between">
+                <label for="live-course-select" class="form-label">Seleccioná la Cancha</label>
+                <button type="button" class="btn-text-action" id="btn-live-open-add-course">+ Nueva Cancha</button>
+              </div>
               <select id="live-course-select" class="form-control">
                 <!-- Loaded dynamically -->
               </select>
@@ -1070,7 +1073,7 @@
   </div>
 
   <!-- JavaScript Application -->
-  <script src="app.js?v=129"></script>
+  <script src="app.js?v=130"></script>
 
 
 

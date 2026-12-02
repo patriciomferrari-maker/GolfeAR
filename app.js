@@ -139,6 +139,7 @@ let liveSelectedTee = "white";
 let regSelectedTee = "white";
 // Custom course creation holesPar state
 let activeCustomCoursePars = Array(18).fill(4);
+let courseModalReturnTarget = null;
 
 // Global live timer state variables
 let liveRoundStartTime = null;
@@ -995,7 +996,7 @@ async function loadData() {
       }));
 
       let mergedCourses = mappedCloudCourses.map(c => {
-        const def = DEFAULT_COURSES.find(dc => dc.id === c.id || dc.name.toLowerCase().includes(c.name.split(' (')[0].toLowerCase()));
+        const def = DEFAULT_COURSES.find(dc => dc.id === c.id || (!String(c.id || '').startsWith('course_') && dc.name.toLowerCase().includes(c.name.split(' (')[0].toLowerCase())));
         if (def) {
           return {
             ...c,
@@ -1255,10 +1256,22 @@ function setupEventListeners() {
     btnEmpty.addEventListener('click', () => openModal('modal-register'));
   }
 
-  document.getElementById('btn-open-add-course').addEventListener('click', () => {
-    closeModal('modal-register');
-    openModal('modal-course');
-  });
+  const btnOpenAddCourse = document.getElementById('btn-open-add-course');
+  if (btnOpenAddCourse) {
+    btnOpenAddCourse.addEventListener('click', () => {
+      courseModalReturnTarget = 'register';
+      closeModal('modal-register');
+      openModal('modal-course');
+    });
+  }
+
+  const btnLiveOpenAddCourse = document.getElementById('btn-live-open-add-course');
+  if (btnLiveOpenAddCourse) {
+    btnLiveOpenAddCourse.addEventListener('click', () => {
+      courseModalReturnTarget = 'live';
+      openModal('modal-course');
+    });
+  }
 
   // Modal close buttons
   document.querySelectorAll('[data-close]').forEach(btn => {
@@ -1724,7 +1737,7 @@ function setupEventListeners() {
       } else if (template === '71') {
         pars = [4, 4, 3, 5, 4, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 3, 5, 4];
       } else if (template === '70') {
-        pars = [4, 3, 4, 4, 5, 3, 4, 4, 4, 4, 3, 4, 4, 5, 3, 4, 4, 3];
+        pars = [4, 3, 4, 4, 5, 3, 4, 4, 4, 4, 3, 4, 4, 5, 3, 4, 4, 4];
       }
       activeCustomCoursePars = pars;
       renderCustomParsGrid();
@@ -2895,27 +2908,35 @@ async function handleRegisterRoundSubmit(e) {
 async function handleAddCourseSubmit(e) {
   e.preventDefault();
 
-  const nameVal = document.getElementById('course-name').value;
-  const ratingVal = parseFloat(document.getElementById('course-rating').value);
-  const slopeVal = parseInt(document.getElementById('course-slope').value);
-  const parVal = parseInt(document.getElementById('course-par').value);
+  const nameInput = document.getElementById('course-name');
+  const nameVal = nameInput ? nameInput.value.trim() : '';
+  if (!nameVal) {
+    alert('Ingresá el nombre de la cancha.');
+    return;
+  }
 
-  // Pars grid collect
+  const rawRating = parseFloat(document.getElementById('course-rating').value);
+  const rawSlope = parseInt(document.getElementById('course-slope').value, 10);
+  const ratingVal = Number.isFinite(rawRating) ? rawRating : 72.0;
+  const slopeVal = Number.isFinite(rawSlope) ? rawSlope : 113;
+
+  // Collect per-hole pars from activeCustomCoursePars (button grid state)
   const holesPar = [];
   let parSum = 0;
   for (let i = 0; i < 18; i++) {
-    const val = parseInt(document.getElementById('course-par-h' + i).value) || 4;
+    const val = parseInt(activeCustomCoursePars[i], 10) || 4;
     holesPar.push(val);
     parSum += val;
   }
 
   const newCourse = {
-    id: 'course_' + Date.now(),
-    name: nameVal.trim() + ' (Par ' + parSum + ' | Rating: ' + ratingVal + ' / Slope: ' + slopeVal + ')',
+    id: 'course_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    name: nameVal + ' (Par ' + parSum + ' | Rating: ' + ratingVal + ' / Slope: ' + slopeVal + ')',
     par: parSum,
     courseRating: ratingVal,
     slopeRating: slopeVal,
-    holesPar: holesPar
+    holesPar: holesPar,
+    isCustom: true
   };
 
   try {
@@ -2937,14 +2958,39 @@ async function handleAddCourseSubmit(e) {
       alert('¡Nueva cancha guardada localmente!');
     }
 
-    closeModal('modal-add-course');
-    // Reset form
-    document.getElementById('form-add-course').reset();
-    for (let i = 0; i < 18; i++) {
-      document.getElementById('course-par-h' + i).value = 4;
-    }
+    const returnTarget = courseModalReturnTarget;
+    courseModalReturnTarget = null;
+
+    closeModal('modal-course');
+    const formEl = document.getElementById('form-add-course');
+    if (formEl) formEl.reset();
+    activeCustomCoursePars = Array(18).fill(4);
+    renderCustomParsGrid();
+    updateCustomCourseParDisplay();
 
     await loadData();
+
+    // Ensure newCourse stays available if cloud sync didn't include it immediately
+    if (!courses.some(c => c.id === newCourse.id)) {
+      courses.push(newCourse);
+      populateCourseDropdown();
+      populateLiveCourseDropdown();
+      populateAnalysisCourseDropdown();
+    }
+
+    if (returnTarget === 'register') {
+      openModal('modal-register');
+      const regSelect = document.getElementById('reg-course-select');
+      if (regSelect) {
+        regSelect.value = newCourse.id;
+        activeRegisterStrokes = Array(18).fill(0);
+        renderScorecardInputs(newCourse);
+        updateRegistrationTotals(newCourse);
+      }
+    } else if (returnTarget === 'live') {
+      const liveSelect = document.getElementById('live-course-select');
+      if (liveSelect) liveSelect.value = newCourse.id;
+    }
   } catch (err) {
     alert('Error al crear la cancha: ' + err.message);
   }

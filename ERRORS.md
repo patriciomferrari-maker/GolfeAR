@@ -73,6 +73,17 @@ Este documento registra los errores encontrados a lo largo del desarrollo de la 
 
 ---
 
+### 2.3 IDs Inexistentes en Creación de Cancha Personalizada (`handleAddCourseSubmit`)
+* **Síntoma:** Al completar el formulario "Añadir Cancha Personalizada" y tocar "Crear Cancha", no sucedía nada o fallaba sin guardar la cancha.
+* **Causa Raíz:** `handleAddCourseSubmit()` referenciaba elementos inexistentes en `index.html`:
+  1. `document.getElementById('course-par').value` (el nodo real es el `<div id="course-par-display">`), lanzando `TypeError` fuera del `try/catch`.
+  2. `document.getElementById('course-par-h' + i).value`, cuando la grilla de pars (`renderCustomParsGrid`) usa botones que actualizan el array en memoria `activeCustomCoursePars`.
+  3. `closeModal('modal-add-course')` en lugar del ID real `'modal-course'`.
+* **Solución aplicada:**
+  - Leer los pars directamente desde `activeCustomCoursePars`, eliminar la lectura de `#course-par`, cerrar y resetear `'modal-course'`, y agregar acceso directo `+ Nueva Cancha` también desde el panel de "Jugar" (`#live-course-select`).
+
+---
+
 ## 3. Errores de Lógica de Negocio y Datos
 
 ### 3.1 Pantalla en Blanco por Estado Vacío no Manejado en Dropdowns
