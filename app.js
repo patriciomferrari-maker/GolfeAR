@@ -497,6 +497,24 @@ function ensureCostaRoundsInjected() {
     userSession.user.id === '82dfdba3-daed-49fd-8740-279b3740498b' || 
     (userSession.user.email && (userSession.user.email.toLowerCase().includes('ignacio') || userSession.user.email.toLowerCase().includes('gelosi')))
   );
+  const isPatricio = userSession && userSession.user && (
+    userSession.user.id === '0f3035fc-c21d-4934-9b16-2dda0a4124f2' ||
+    (userSession.user.email && userSession.user.email.toLowerCase().includes('patriciomferrari'))
+  );
+
+  // Purge Patricio-only hardcoded rounds if accidentally injected/synced into another user's account
+  if (!isPatricio) {
+    const patoOnlyIds = ['round_silabrador_20261129', 'round_silabrador_20261114', 'round_silabrador_20261108', 'round_1789344000000', 'round_1789344000001'];
+    rounds = rounds.filter(r => {
+      if (patoOnlyIds.includes(r.id)) {
+        if (supabaseConnected && supabaseClient && userSession && userSession.user) {
+          supabaseClient.from('golf_rounds').delete().eq('id', r.id).eq('user_id', userSession.user.id).then(() => {});
+        }
+        return false;
+      }
+      return true;
+    });
+  }
 
   if (isIgnacio) {
     // ----------------------------------------------------
@@ -684,7 +702,7 @@ function ensureCostaRoundsInjected() {
         }).eq('id', existing14Boya.id).then(() => {});
       }
     }
-  } else {
+  } else if (isPatricio) {
     // ----------------------------------------------------
     // INJECTION FOR PATRICIO'S ACCOUNT
     // ----------------------------------------------------
