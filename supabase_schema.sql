@@ -20,9 +20,10 @@ CREATE TABLE IF NOT EXISTS public.golf_courses (
 ALTER TABLE public.golf_courses ENABLE ROW LEVEL SECURITY;
 
 -- Políticas de Seguridad RLS para Canchas:
--- Cualquiera puede leer canchas públicas (user_id IS NULL) o sus propias canchas
+-- Cualquiera puede leer todas las canchas (públicas y compartidas por usuarios)
+DROP POLICY IF EXISTS "Allow select for user's own or public courses" ON public.golf_courses;
 CREATE POLICY "Allow select for user's own or public courses" ON public.golf_courses
-    FOR SELECT USING (user_id IS NULL OR auth.uid() = user_id);
+    FOR SELECT USING (true);
 
 -- Solo el usuario creador puede insertar
 CREATE POLICY "Allow insert for users on their own courses" ON public.golf_courses
