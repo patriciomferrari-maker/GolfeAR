@@ -280,8 +280,11 @@ function isSameHoleRange(strokesA, strokesB) {
   return true;
 }
 
+let isReconcilingLobbies = false;
+
 async function reconcileFinishedLobbiesWithRounds() {
-  if (!supabaseConnected || !supabaseClient) return;
+  if (!supabaseConnected || !supabaseClient || isReconcilingLobbies) return;
+  isReconcilingLobbies = true;
   try {
     const { data: finishedLobbies, error } = await supabaseClient
       .from('golf_live_lobbies')
@@ -476,6 +479,7 @@ async function reconcileFinishedLobbiesWithRounds() {
     });
 
     if (updatedAny) {
+      deduplicateRoundsInMemory();
       saveData('golf_tracker_rounds', rounds);
       console.log('Reconciled multiplayer companions with final cloud lobby scores!');
       renderHistoryTable();
@@ -486,6 +490,8 @@ async function reconcileFinishedLobbiesWithRounds() {
     }
   } catch (err) {
     console.error('Error reconciling finished lobbies:', err);
+  } finally {
+    isReconcilingLobbies = false;
   }
 }
 
@@ -1073,6 +1079,7 @@ async function loadData() {
 
   // 1. Ensure Costa & San Isidro Labrador rounds are injected & durations sanitized BEFORE rendering
   ensureCostaRoundsInjected();
+  deduplicateRoundsInMemory();
   sanitizeRoundDurations();
 
   // 2. Render all main views with complete round data
@@ -1096,6 +1103,24 @@ async function loadData() {
   // 6. Check active cloud lobbies
   checkActiveCloudLobby();
   reconcileFinishedLobbiesWithRounds();
+}
+
+// Non-destructive in-memory deduplication (never deletes from Supabase)
+function deduplicateRoundsInMemory() {
+  const seenIds = new Set();
+  const seenSignatures = new Set();
+  rounds = rounds.filter(r => {
+    if (!r) return false;
+    if (r.id) {
+      if (seenIds.has(r.id)) return false;
+      seenIds.add(r.id);
+    }
+    const strokesKey = Array.isArray(r.strokes) ? r.strokes.join(',') : '';
+    const sig = `${r.date}|${r.courseId}|${r.totalStrokes}|${strokesKey}`;
+    if (seenSignatures.has(sig)) return false;
+    seenSignatures.add(sig);
+    return true;
+  });
 }
 
 // Save silent local rolling backup snapshot in localStorage (no UI)
