@@ -1023,21 +1023,13 @@ async function loadData() {
         const def = DEFAULT_COURSES.find(dc => dc.id === c.id || (!String(c.id || '').startsWith('course_') && dc.name.toLowerCase().includes(c.name.split(' (')[0].toLowerCase())));
         if (def) {
           return {
-
             ...c,
-
             par: def.par ?? c.par,
-
             courseRating: def.courseRating ?? c.courseRating,
-
             slopeRating: def.slopeRating ?? c.slopeRating,
-
             holesPar: def.holesPar || c.holesPar,
-
             strokeIndex: def.strokeIndex || c.strokeIndex,
-
             tees: def.tees || c.tees
-
           };
         }
         return c;
@@ -4947,21 +4939,13 @@ function loadLocalDataFallback() {
       const def = DEFAULT_COURSES.find(dc => dc.id === c.id || dc.name.toLowerCase().includes(c.name.split(' (')[0].toLowerCase()));
       if (def) {
         return {
-
           ...c,
-
           par: def.par ?? c.par,
-
           courseRating: def.courseRating ?? c.courseRating,
-
           slopeRating: def.slopeRating ?? c.slopeRating,
-
           holesPar: def.holesPar || c.holesPar,
-
           strokeIndex: def.strokeIndex || c.strokeIndex,
-
           tees: def.tees || c.tees
-
         };
       }
       return c;
