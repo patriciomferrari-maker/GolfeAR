@@ -131,6 +131,21 @@ const DEFAULT_COURSES = [
     },
     isCustom: false
   }
+,\n  {
+    id: "c-miraflores",
+    name: "Miraflores Country Club (Garín)",
+    par: 71,
+    courseRating: 70.3,
+    slopeRating: 125,
+    holesPar: [5, 3, 4, 4, 4, 4, 4, 3, 4, 3, 5, 4, 3, 5, 4, 4, 4, 4],
+    strokeIndex: [9, 15, 11, 13, 1, 5, 3, 17, 7, 18, 14, 4, 16, 6, 2, 10, 8, 12],
+    tees: {
+      blue: { name: "Campeonato", rating: 70.3, slope: 125, distances: [443, 123, 300, 292, 347, 347, 366, 133, 338, 119, 439, 364, 174, 468, 407, 345, 384, 360] },
+      white: { name: "Caballeros", rating: 68.8, slope: 124, distances: [433, 115, 291, 292, 339, 327, 366, 123, 329, 108, 407, 346, 163, 451, 393, 326, 366, 345] },
+      red: { name: "Damas", distances: [424, 104, 283, 277, 330, 319, 335, 113, 293, 101, 390, 232, 123, 421, 369, 303, 347, 326] }
+    },
+    isCustom: false
+  }
 ];
 
 // Scorecard inputs state during round entry
@@ -4098,7 +4113,7 @@ function renderLiveHole() {
   // 1. Hole Meta Strip: Injected into the Hero Card
   const heroMeta = document.getElementById('live-hero-meta-container');
   const metaStrip = document.getElementById('live-hole-meta-strip');
-  const teeName = teeKey === 'blue' ? 'Azules' : (teeKey === 'red' ? 'Rojas' : 'Blancas');
+  const teeName = (teeObj && teeObj.name) ? teeObj.name : (teeKey === 'blue' ? 'Azules' : (teeKey === 'red' ? 'Rojas' : 'Blancas'));
   const teeColorDot = teeKey === 'blue' ? '#38bdf8' : (teeKey === 'red' ? '#f43f5e' : '#ffffff');
 
   let distBadgeHTML = '';
