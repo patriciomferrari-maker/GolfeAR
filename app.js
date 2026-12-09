@@ -5469,7 +5469,7 @@ async function joinMultiplayerLobby(lobbyId) {
 
     if (myIndex !== -1) {
       // Resume round
-      liveCourse = lobbyCourse;
+      liveCourse = getCourseForTee(lobbyCourse, liveSelectedTee);
       liveRoundActive = true;
       liveCurrentIndex = 0;
       activeLobbyId = lobbyId;
