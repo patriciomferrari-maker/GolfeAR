@@ -5288,7 +5288,7 @@ async function createMultiplayerLobby(courseId) {
     const { error } = await supabaseClient.from('golf_live_lobbies').insert(lobbyObj);
     if (error) throw error;
 
-    liveCourse = course;
+    liveCourse = getCourseForTee(course, liveSelectedTee);
     liveRoundActive = true;
     liveCurrentIndex = 0;
     activeLobbyId = lobbyId;
@@ -5590,7 +5590,7 @@ async function joinMultiplayerLobby(lobbyId) {
         document.getElementById('modal-join-lobby').style.display = 'none';
 
         // Load into state
-        liveCourse = lobbyCourse;
+        liveCourse = getCourseForTee(lobbyCourse, liveSelectedTee);
         liveRoundActive = true;
         liveCurrentIndex = 0;
         activeLobbyId = lobbyId;
