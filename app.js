@@ -134,19 +134,34 @@ const DEFAULT_COURSES = [
 ,\n  {
     id: "c-miraflores",
     name: "Miraflores Country Club (Garín)",
-    par: 71,
-    courseRating: 70.3,
-    slopeRating: 125,
-    holesPar: [5, 3, 4, 4, 4, 4, 4, 3, 4, 3, 5, 4, 3, 5, 4, 4, 4, 4],
+    par: 72,
+    courseRating: 68.8,
+    slopeRating: 124,
+    holesPar: [5, 3, 4, 4, 4, 4, 4, 3, 4, 3, 5, 4, 3, 5, 5, 4, 4, 4],
     strokeIndex: [9, 15, 11, 13, 1, 5, 3, 17, 7, 18, 14, 4, 16, 6, 2, 10, 8, 12],
     tees: {
-      blue: { name: "Campeonato", rating: 70.3, slope: 125, distances: [443, 123, 300, 292, 347, 347, 366, 133, 338, 119, 439, 364, 174, 468, 407, 345, 384, 360] },
-      white: { name: "Caballeros", rating: 68.8, slope: 124, distances: [433, 115, 291, 292, 339, 327, 366, 123, 329, 108, 407, 346, 163, 451, 393, 326, 366, 345] },
-      red: { name: "Damas", distances: [424, 104, 283, 277, 330, 319, 335, 113, 293, 101, 390, 232, 123, 421, 369, 303, 347, 326] }
+      blue: { name: "Campeonato", rating: 70.3, slope: 125, holesPar: [5, 3, 4, 4, 4, 4, 4, 3, 4, 3, 5, 4, 3, 5, 4, 4, 4, 4], distances: [443, 123, 300, 292, 347, 347, 366, 133, 338, 119, 439, 364, 174, 468, 407, 345, 384, 360] },
+      white: { name: "Caballeros", rating: 68.8, slope: 124, holesPar: [5, 3, 4, 4, 4, 4, 4, 3, 4, 3, 5, 4, 3, 5, 5, 4, 4, 4], distances: [433, 115, 291, 292, 339, 327, 366, 123, 329, 108, 407, 346, 163, 451, 393, 326, 366, 345] },
+      red: { name: "Damas", holesPar: [5, 3, 4, 4, 4, 4, 4, 3, 4, 3, 5, 4, 3, 5, 4, 4, 4, 4], distances: [424, 104, 283, 277, 330, 319, 335, 113, 293, 101, 390, 232, 123, 421, 369, 303, 347, 326] }
     },
     isCustom: false
   }
 ];
+
+// Return a course snapshot using the par and rating for the selected tee when available.
+function getCourseForTee(course, teeKey) {
+  if (!course) return course;
+  const tee = course.tees && course.tees[teeKey];
+  if (!tee) return course;
+  const holesPar = tee.holesPar || course.holesPar;
+  return {
+    ...course,
+    holesPar,
+    par: holesPar.reduce((sum, par) => sum + par, 0),
+    courseRating: tee.rating ?? course.courseRating,
+    slopeRating: tee.slope ?? course.slopeRating
+  };
+}
 
 // Scorecard inputs state during round entry
 let activeRegisterStrokes = Array(18).fill(0);
@@ -1271,7 +1286,7 @@ function startLiveRound() {
   const activeBtn = document.querySelector('.btn-live-mode.active');
   liveMode = activeBtn ? activeBtn.getAttribute('data-mode') : 'front';
 
-  liveCourse = course;
+  liveCourse = getCourseForTee(course, liveSelectedTee);
   liveRoundActive = true;
   liveCurrentIndex = 0;
   liveHoleStartTime = Date.now();
@@ -1499,6 +1514,34 @@ function setupEventListeners() {
 
   // Backup Import
   
+
+  // Bind tee selection and labels for the selected course.
+  const liveCourseSelect = document.getElementById('live-course-select');
+  const updateLiveTeeLabels = () => {
+    const course = courses.find(c => c.id === (liveCourseSelect && liveCourseSelect.value));
+    document.querySelectorAll('.btn-tee-select').forEach(btn => {
+      const key = btn.getAttribute('data-tee');
+      const fallback = key === 'blue' ? 'Azules' : (key === 'red' ? 'Rojas' : 'Blancas');
+      const name = (course && course.tees && course.tees[key] && course.tees[key].name) || fallback;
+      const dot = btn.querySelector('.tee-dot');
+      btn.textContent = '';
+      if (dot) btn.appendChild(dot);
+      btn.appendChild(document.createTextNode(' ' + name));
+    });
+  };
+  document.querySelectorAll('.btn-tee-select').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.btn-tee-select').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      liveSelectedTee = btn.getAttribute('data-tee') || 'white';
+      if (liveRoundActive && liveCourse) {
+        liveCourse = getCourseForTee(courses.find(c => c.id === liveCourse.id) || liveCourse, liveSelectedTee);
+        renderLiveHole();
+      }
+    });
+  });
+  if (liveCourseSelect) liveCourseSelect.addEventListener('change', updateLiveTeeLabels);
+  updateLiveTeeLabels();
 
   // Live Round Mode Selector Toggles
   document.querySelectorAll('.btn-live-mode').forEach(btn => {
@@ -4372,6 +4415,7 @@ function saveLiveRoundState() {
   const state = {
     active: liveRoundActive,
     courseId: liveCourse ? liveCourse.id : null,
+    tee: liveSelectedTee,
     mode: liveMode,
     holesList: liveHolesList,
     currentIndex: liveCurrentIndex,
@@ -4402,7 +4446,8 @@ function checkActiveLiveRound() {
       }
       if (state.active) {
         liveRoundActive = true;
-        liveCourse = courses.find(c => c.id === state.courseId);
+        liveSelectedTee = state.tee || 'white';
+        liveCourse = getCourseForTee(courses.find(c => c.id === state.courseId), liveSelectedTee);
         liveMode = state.mode;
         liveHolesList = state.holesList;
         liveCurrentIndex = state.currentIndex;
@@ -5243,7 +5288,7 @@ async function createMultiplayerLobby(courseId) {
     const { error } = await supabaseClient.from('golf_live_lobbies').insert(lobbyObj);
     if (error) throw error;
 
-    liveCourse = course;
+    liveCourse = getCourseForTee(course, liveSelectedTee);
     liveRoundActive = true;
     liveCurrentIndex = 0;
     activeLobbyId = lobbyId;
@@ -5424,7 +5469,7 @@ async function joinMultiplayerLobby(lobbyId) {
 
     if (myIndex !== -1) {
       // Resume round
-      liveCourse = lobbyCourse;
+      liveCourse = getCourseForTee(lobbyCourse, liveSelectedTee);
       liveRoundActive = true;
       liveCurrentIndex = 0;
       activeLobbyId = lobbyId;
@@ -5545,7 +5590,7 @@ async function joinMultiplayerLobby(lobbyId) {
         document.getElementById('modal-join-lobby').style.display = 'none';
 
         // Load into state
-        liveCourse = lobbyCourse;
+        liveCourse = getCourseForTee(lobbyCourse, liveSelectedTee);
         liveRoundActive = true;
         liveCurrentIndex = 0;
         activeLobbyId = lobbyId;
@@ -8152,6 +8197,7 @@ window.cycleLiveTee = function() {
   } else {
     liveSelectedTee = 'white';
   }
+  if (liveCourse) liveCourse = getCourseForTee(courses.find(c => c.id === liveCourse.id) || liveCourse, liveSelectedTee);
   renderLiveHole();
 };
 
