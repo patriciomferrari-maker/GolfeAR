@@ -2660,7 +2660,8 @@ const chartDatalabelsPlugin = {
         const y = element.y;
         if (typeof x !== 'number' || typeof y !== 'number' || isNaN(x) || isNaN(y)) return;
         
-        const text = String(val);
+        const isDecimalSeries = lbl.includes('handicap') || lbl.includes('diferencial');
+        const text = (isDecimalSeries && typeof val === 'number') ? val.toFixed(1) : String(val);
         const textWidth = ctx.measureText(text).width;
         const pillW = textWidth + 8;
         const pillH = 14;
